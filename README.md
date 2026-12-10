@@ -7,6 +7,7 @@
 - `app` — лаунчер: главный экран, инфобар CAN, плеер, экран «М6» (эфирное радио и чужие медиа-сессии).
 - `canpanel` — панель поверх навигатора: часы, чипы CAN, карточка трека.
 - `floating` — плавающая кнопка.
+- `canmonitor` — монитор CAN (только чтение): питание, передача, скорость, температуры, двери, напряжение АКБ; отдельный APK, запуск вручную.
 
 ## Сборка
 
@@ -25,6 +26,14 @@ set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr
 
 APK: `app\build\outputs\apk\release\app-release.apk`, `canpanel\build\outputs\apk\release\canpanel-release.apk`, `floating\build\outputs\apk\release\floating-release.apk`.
 
+Монитор CAN:
+
+```
+.\gradlew.bat :canmonitor:assembleRelease --offline
+```
+
+APK: `canmonitor\build\outputs\apk\release\canmonitor-release.apk`.
+
 ## Версия
 
 Версия общая для всех модулей и задаётся в `gradle.properties` (`app.versionName`, `app.versionCode`).
@@ -41,3 +50,4 @@ APK: `app\build\outputs\apk\release\app-release.apk`, `canpanel\build\outputs\ap
 - Лаунчер 1.5.39 — `havalm6yamlauncher.1.5.39.apk` (диагностическая сборка: те же функции, расширенное логирование радио)
 - Панель 1.5.11 — `havalm6canpanel.1.5.11.apk`
 - Кнопка 1.5.11 — `havalm6backbutton.1.5.11.apk`
+- CAN Monitor 1.0.0 — `havalm6canmonitor.1.0.0.apk`

@@ -24,3 +24,4 @@ rootProject.name = "HavalM6YaLauncher"
 include(":app")
 include(":floating")
 include(":canpanel")
+include(":canmonitor")
