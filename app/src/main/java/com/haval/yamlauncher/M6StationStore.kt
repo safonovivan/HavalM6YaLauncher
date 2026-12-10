@@ -75,6 +75,13 @@ object M6StationStore {
         return now
     }
 
+    fun clearFavorites(c: Context) {
+        try {
+            prefs(c).edit().remove(KEY_FAVORITES).commit()
+        } catch (t: Throwable) {
+        }
+    }
+
     fun city(c: Context): String? =
         prefs(c).getString(KEY_CITY, null)?.takeIf { it.isNotBlank() }
 

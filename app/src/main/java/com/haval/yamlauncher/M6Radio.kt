@@ -21,6 +21,11 @@ object M6Radio {
     var stations: List<M6StationInfo> = emptyList()
         private set
 
+    var stationsVersion = 0
+        private set
+
+    private var scanning = false
+
     private var audioFocus = false
     private var oemFocus = false
     private var transient = false
@@ -34,6 +39,7 @@ object M6Radio {
         M6RadioDb.init(app)
         M6RadioCatalog.init(app)
         stations = M6StationStore.stations(app)
+        RadioLog.d("m6 list restore rows=" + stations.size)
         audioManager = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         focusListener = AudioManager.OnAudioFocusChangeListener { change ->
             handleFocusChange(change)
@@ -97,11 +103,40 @@ object M6Radio {
     }
 
     fun startScan() {
+        if (scanning) return
+        scanning = true
+        val app = appContext
+        RadioLog.d(
+            "m6 scan start list=" + stations.size +
+                " fav=" + (app?.let { M6StationStore.favorites(it).size } ?: 0)
+        )
+        stations = emptyList()
+        stationsVersion++
+        if (app != null) {
+            M6StationStore.saveStations(app, emptyList())
+            M6StationStore.clearFavorites(app)
+        }
+        notifyChanged()
         client?.autoSearch()
     }
 
     fun stopScan() {
+        if (!scanning) return
+        scanning = false
         client?.stopSearch()
+        client?.loadStations { list ->
+            val app = appContext ?: return@loadStations
+            val fresh = list.filter { it.freqKhz > 0 }
+                .map { it.copy(valid = 1) }
+                .distinctBy { M6StationStore.key(it.band, it.freqKhz) }
+                .sortedWith(compareBy({ it.band }, { it.freqKhz }))
+            RadioLog.d("m6 scan stop service_list=" + list.size)
+            stations = fresh
+            stationsVersion++
+            M6StationStore.saveStations(app, fresh)
+            RadioLog.d("m6 scan applied list=" + fresh.size + " fav=0")
+            notifyChanged()
+        }
     }
 
     fun tune(info: M6StationInfo) {
@@ -115,17 +150,7 @@ object M6Radio {
         client?.setMute(mute)
     }
 
-    fun loadStations(onDone: ((List<M6StationInfo>) -> Unit)? = null) {
-        client?.loadStations { list ->
-            val app = appContext ?: return@loadStations
-            val merged = merge(list)
-            RadioLog.d("m6 stations merged fresh=" + list.size + " result=" + merged.size)
-            stations = merged
-            M6StationStore.saveStations(app, merged)
-            onDone?.invoke(merged)
-            notifyChanged()
-        }
-    }
+    fun scanActive(): Boolean = scanning
 
     fun toggleFavorite(band: Int, freqKhz: Int): Boolean {
         val app = appContext ?: return false
@@ -139,15 +164,6 @@ object M6Radio {
         return M6StationStore.isFavorite(app, band, freqKhz)
     }
 
-    private fun merge(fresh: List<M6StationInfo>): List<M6StationInfo> {
-        val result = LinkedHashMap<String, M6StationInfo>()
-        stations.forEach { result[M6StationStore.key(it.band, it.freqKhz)] = it }
-        fresh.filter { it.freqKhz > 0 }.forEach {
-            result[M6StationStore.key(it.band, it.freqKhz)] = it.copy(valid = 1)
-        }
-        return result.values.sortedWith(compareBy({ it.band }, { it.freqKhz }))
-    }
-
     private fun onStation(info: M6StationInfo) {
         RadioLog.d("m6 station push band=" + info.band + " freq=" + info.freqKhz)
         station = info
@@ -157,8 +173,8 @@ object M6Radio {
     private fun onReady() {
         ready = true
         client?.setMute(!audible)
+        RadioLog.d("m6 radio ready")
         notifyChanged()
-        loadStations()
     }
 
     private fun handleFocusChange(change: Int) {

@@ -142,6 +142,7 @@ class MainActivity : Activity() {
         pc.updateMediaSession()
         pc.logSessionState("start")
         LauncherPerms.rebindAccessibility(this)
+        LauncherPerms.ensureHome(this)
         maybeShowPermissions()
     }
 

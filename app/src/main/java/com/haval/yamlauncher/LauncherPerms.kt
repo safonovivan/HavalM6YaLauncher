@@ -25,24 +25,75 @@ object LauncherPerms {
         if (isHome(context)) {
             true
         } else {
+            val pm = context.packageManager
             val filter = IntentFilter(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
                 addCategory(Intent.CATEGORY_DEFAULT)
             }
             val me = ComponentName(context, MainActivity::class.java)
-            @Suppress("DEPRECATION")
-            context.packageManager.clearPackagePreferredActivities(context.packageName)
-            @Suppress("DEPRECATION")
-            context.packageManager.addPreferredActivity(
-                filter,
-                IntentFilter.MATCH_CATEGORY_EMPTY,
-                arrayOf(me),
-                me
-            )
-            true
+            val candidates = homeCandidates(context)
+            if (!candidates.contains(me)) {
+                false
+            } else {
+                val set = candidates.toTypedArray()
+                val current = currentHomePackage(context)
+                @Suppress("DEPRECATION")
+                pm.clearPackagePreferredActivities(context.packageName)
+                if (current != context.packageName && current != "-") {
+                    try {
+                        @Suppress("DEPRECATION")
+                        pm.clearPackagePreferredActivities(current)
+                    } catch (t: Throwable) {
+                        RadioLog.d("perms: home clear failed " + t.javaClass.simpleName + " " + t.message)
+                    }
+                }
+                @Suppress("DEPRECATION")
+                pm.addPreferredActivity(filter, IntentFilter.MATCH_CATEGORY_EMPTY, set, me)
+                isHome(context)
+            }
         }
     } catch (t: Throwable) {
+        RadioLog.d("perms: home assign failed " + t.javaClass.simpleName + " " + t.message)
         false
+    }
+
+    private fun homeCandidates(context: Context): List<ComponentName> = try {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
+            .distinct()
+    } catch (t: Throwable) {
+        emptyList()
+    }
+
+    private fun currentHomePackage(context: Context): String = try {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName ?: "-"
+    } catch (t: Throwable) {
+        "-"
+    }
+
+    private var homeOkLogged = false
+
+    fun ensureHome(context: Context): Boolean {
+        if (isHome(context)) {
+            if (!homeOkLogged) {
+                homeOkLogged = true
+                RadioLog.d("perms: home ok")
+            }
+            return true
+        }
+        homeOkLogged = false
+        val was = currentHomePackage(context)
+        val candidates = homeCandidates(context).size
+        val assigned = assignHome(context)
+        val now = isHome(context)
+        RadioLog.d(
+            "perms: home set assigned=" + assigned + " now=" + now +
+                " was=" + was + " candidates=" + candidates
+        )
+        return now
     }
 
     fun accessibilityDeclared(context: Context): Boolean = try {
