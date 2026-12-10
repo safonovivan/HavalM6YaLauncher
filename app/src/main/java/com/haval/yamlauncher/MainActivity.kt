@@ -142,7 +142,6 @@ class MainActivity : Activity() {
         pc.updateMediaSession()
         pc.logSessionState("start")
         LauncherPerms.rebindAccessibility(this)
-        LauncherPerms.ensureHome(this)
         maybeShowPermissions()
     }
 
@@ -666,6 +665,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         launcherVisible = true
+        LauncherPerms.ensureHome(this)
         if (!pc.restoringPlayback) {
             PendingPlayback.take()?.let { (tracks, trackId) ->
                 musicUi.startSearchQueue(tracks, trackId)

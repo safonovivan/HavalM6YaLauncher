@@ -49,6 +49,7 @@ APK: `canmonitor\build\outputs\apk\release\canmonitor-release.apk`.
 - Лаунчер 1.5.12 — `havalm6yamlauncher.1.5.12.apk`
 - Лаунчер 1.5.39 — `havalm6yamlauncher.1.5.39.apk` (диагностическая сборка: те же функции, расширенное логирование радио)
 - Лаунчер 1.5.43 — `havalm6yamlauncher.1.5.43.apk` (список радио по скану, самозакрепление роли главного приложения)
+- Лаунчер 1.5.44 — `havalm6yamlauncher.1.5.44.apk` (роль главного приложения проверяется при каждом выходе на экран)
 - Панель 1.5.11 — `havalm6canpanel.1.5.11.apk`
 - Кнопка 1.5.11 — `havalm6backbutton.1.5.11.apk`
 - CAN Monitor 1.0.0 — `havalm6canmonitor.1.0.0.apk`
