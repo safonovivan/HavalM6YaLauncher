@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Плавающая кнопка</string>
+    <string name="accessibility_desc">Показывает плавающую кнопку поверх других приложений. Кнопку можно перетаскивать, а тапы настраиваются в приложении.</string>
+    <color name="ic_launcher_background">#0E1116</color>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CAN панель</string>
+    <string name="accessibility_desc">Показывает панель CAN-данных поверх навигатора. Панель выезжает сверху, когда навигатор на переднем плане.</string>
+    <color name="ic_launcher_background">#0E1116</color>
+</resources>
