@@ -12,6 +12,9 @@ object LauncherPerms {
     const val ACCESS_DECLARED = 1
     const val ACCESS_ON = 2
 
+    private const val STOCK_HOME_PACKAGE = "com.adayo.launcher"
+    private const val STOCK_HOME_CLASS = "com.adayo.launcher.ui.Launcher_MainActivity"
+
     fun isHome(context: Context): Boolean = try {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val current = context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
@@ -75,8 +78,32 @@ object LauncherPerms {
     }
 
     private var homeOkLogged = false
+    private var stockHomeLogged = false
+
+    private fun disableStockHome(context: Context) {
+        try {
+            val pm = context.packageManager
+            val component = ComponentName(STOCK_HOME_PACKAGE, STOCK_HOME_CLASS)
+            val state = pm.getComponentEnabledSetting(component)
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+            ) return
+            pm.setComponentEnabledSetting(
+                component,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            if (!stockHomeLogged) {
+                stockHomeLogged = true
+                RadioLog.d("perms: stock home disabled")
+            }
+        } catch (t: Throwable) {
+            RadioLog.d("perms: stock home disable failed " + t.javaClass.simpleName + " " + t.message)
+        }
+    }
 
     fun ensureHome(context: Context): Boolean {
+        disableStockHome(context)
         if (isHome(context)) {
             if (!homeOkLogged) {
                 homeOkLogged = true
