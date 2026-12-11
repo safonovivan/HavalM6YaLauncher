@@ -38,15 +38,14 @@ APK: `canmonitor\build\outputs\apk\release\canmonitor-release.apk`.
 
 Версия общая для всех модулей и задаётся в `gradle.properties` (`app.versionName`, `app.versionCode`).
 
-Исходники соответствуют версии 1.5.40: номер поднят сразу после сборки 1.5.39, код релиза 1.5.39 идентичен.
-
 ## Подпись
 
 `signing/platform.p12` — платформенный ключ вендора (PKCS12, alias `platform`), параметры в `keystore.properties`. Ключ взят из открытых источников, поэтому опубликован вместе с проектом: собранные APK ставятся на головное устройство без переподписи.
 
 ## Релизы
 
-- Лаунчер 1.5.12 — `havalm6yamlauncher.1.5.12.apk`
+- Лаунчер 1.5.12 — `havalm6yamlauncher.1.5.12.apk` (версия без радио и чужих плееров)
+- Лаунчер 1.5.46 — `havalm6yamlauncher.1.5.46.apk`
 - Лаунчер 1.5.39 — `havalm6yamlauncher.1.5.39.apk` (диагностическая сборка: те же функции, расширенное логирование радио)
 - Панель 1.5.11 — `havalm6canpanel.1.5.11.apk`
 - Кнопка 1.5.11 — `havalm6backbutton.1.5.11.apk`
