@@ -43,6 +43,8 @@ class M6Activity : Activity() {
     private var coverImage: ImageView? = null
     private var coverNote: ImageView? = null
     private var listBox: LinearLayout? = null
+    private var listScroll: ScrollView? = null
+    private var listSignature: String? = null
     private var rightColumn: LinearLayout? = null
     private var statusIcons: StatusIcons? = null
     private var carPresenter: CarPresenter? = null
@@ -51,8 +53,8 @@ class M6Activity : Activity() {
     private val radioListener: () -> Unit = { onRadioChanged() }
     private val catalogListener: () -> Unit = {
         runOnUiThread {
-            if (!isFinishing && !isDestroyed) {
-                rebuildList()
+            if (!isFinishing && !isDestroyed && tab == 1) {
+                rebuildList("catalog")
                 updateHeader()
                 updateCover()
             }
@@ -84,7 +86,7 @@ class M6Activity : Activity() {
         carPresenter?.applyVisibility()
         statusIcons?.refresh()
         other?.start()
-        if (appliedVersion != M6Radio.stationsVersion) rebuildList()
+        if (appliedVersion != M6Radio.stationsVersion) rebuildList("resume")
     }
 
     override fun onPause() {
@@ -122,6 +124,8 @@ class M6Activity : Activity() {
         coverImage = null
         coverNote = null
         listBox = null
+        listScroll = null
+        listSignature = null
         rightColumn = null
         setContentView(buildRoot())
         CarStateHub.values?.let { carPresenter?.show(it) }
@@ -130,7 +134,7 @@ class M6Activity : Activity() {
         updateHeader()
         updatePlayIcon()
         updateCover()
-        rebuildList()
+        rebuildList("render")
     }
 
     private fun buildRoot(): View {
@@ -425,7 +429,7 @@ class M6Activity : Activity() {
         val info = M6Radio.station ?: return
         M6Radio.toggleFavorite(info.band, info.freqKhz)
         updateFavorite()
-        rebuildList()
+        rebuildList("fav")
     }
 
     private fun showFavorites() {
@@ -439,7 +443,7 @@ class M6Activity : Activity() {
             val freq = id.substringAfter(":").toIntOrNull() ?: 0
             M6Radio.toggleFavorite(band, freq)
             updateFavorite()
-            rebuildList()
+            rebuildList("fav")
             M6Radio.isFavorite(band, freq)
         }
         chooser.show()
@@ -493,6 +497,7 @@ class M6Activity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ).apply { setMargins(m, m, 0, m) })
         listBox = box
+        listScroll = scroll
 
         if (TilesView.tileSize() <= 0) {
             col.post {
@@ -510,18 +515,39 @@ class M6Activity : Activity() {
                 }
             }
         }
-        rebuildList()
+        rebuildList("render")
         return col
     }
 
-    private fun rebuildList() {
+    private fun radioSignature(): String {
+        val sb = StringBuilder()
+        M6Radio.stations.forEach { info ->
+            sb.append(M6StationStore.key(info.band, info.freqKhz))
+            if (M6Radio.isFavorite(info.band, info.freqKhz)) sb.append('*')
+            val match = M6RadioCatalog.resolve(info.freqKhz)
+            sb.append('=').append(match?.name ?: "-").append('@').append(match?.logoId ?: "-")
+            sb.append('\n')
+        }
+        return sb.toString()
+    }
+
+    private fun rebuildList(src: String) {
         val box = listBox
         if (box == null) {
-            RadioLog.d("m6 list: no box tab=" + tab)
+            RadioLog.d("m6 list: no box tab=" + tab + " src=" + src)
             return
         }
+        if (tab == 1) {
+            val signature = M6Radio.stationsVersion.toString() + "|" + radioSignature()
+            if (signature == listSignature) {
+                RadioLog.d("m6 list skip tab=1 src=" + src)
+                return
+            }
+            listSignature = signature
+            appliedVersion = M6Radio.stationsVersion
+        }
+        val scrollY = listScroll?.scrollY ?: 0
         box.removeAllViews()
-        appliedVersion = M6Radio.stationsVersion
         if (tab == 1) {
             val items = M6Radio.stations
             if (items.isEmpty()) {
@@ -531,28 +557,33 @@ class M6Activity : Activity() {
                     else -> "Радио не отвечает"
                 }
                 box.addView(emptyRow(hint))
-                RadioLog.d("m6 list build tab=1 rows=0 hint=" + hint)
+                RadioLog.d("m6 list build tab=1 rows=0 hint=" + hint + " src=" + src)
                 return
             }
             val favorites = items.filter { M6Radio.isFavorite(it.band, it.freqKhz) }
             items.forEach { info -> box.addView(stationRow(info)) }
-            RadioLog.d("m6 list build tab=1 rows=" + items.size + " favorites=" + favorites.size)
+            RadioLog.d("m6 list build tab=1 rows=" + items.size + " favorites=" + favorites.size + " src=" + src)
         } else {
             if (other?.hasAccess() != true) {
                 box.addView(emptyRow("Нет доступа к уведомлениям"))
                 box.addView(actionRow("Открыть настройки") { openNotificationSettings() })
-                RadioLog.d("m6 list build tab=0 no access")
+                RadioLog.d("m6 list build tab=0 no access src=" + src)
                 return
             }
             val items = other?.items().orEmpty()
             if (items.isEmpty()) {
                 box.addView(emptyRow("Нет активных сессий"))
-                RadioLog.d("m6 list build tab=0 sessions=0")
+                RadioLog.d("m6 list build tab=0 sessions=0 src=" + src)
                 return
             }
             val selected = other?.selectedItem()?.pkg
             items.forEach { item -> box.addView(otherRow(item, item.pkg == selected)) }
-            RadioLog.d("m6 list build tab=0 sessions=" + items.size)
+            RadioLog.d("m6 list build tab=0 sessions=" + items.size + " src=" + src)
+            return
+        }
+        if (tab == 1 && scrollY > 0) {
+            val scroll = listScroll ?: return
+            scroll.post { scroll.scrollTo(0, scrollY) }
         }
     }
 
@@ -644,7 +675,7 @@ class M6Activity : Activity() {
             isClickable = true
             setOnClickListener {
                 M6Radio.toggleFavorite(info.band, info.freqKhz)
-                rebuildList()
+                rebuildList("fav")
             }
         }
         row.addView(heart, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(10) })
@@ -665,7 +696,7 @@ class M6Activity : Activity() {
             updateFavorite()
             updateCover()
             searchIcon?.setColorFilter(if (scanning) p.accent else p.muted)
-            if (appliedVersion != M6Radio.stationsVersion) rebuildList()
+            if (tab == 1 && appliedVersion != M6Radio.stationsVersion) rebuildList("radio")
         }
     }
 
@@ -775,10 +806,11 @@ class M6Activity : Activity() {
     private fun onOtherChanged() {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
+            if (tab != 0) return@runOnUiThread
             updateHeader()
             updatePlayIcon()
             updateCover()
-            rebuildList()
+            rebuildList("other")
         }
     }
 
