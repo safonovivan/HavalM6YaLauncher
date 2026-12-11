@@ -696,6 +696,15 @@ class MainActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if ((keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) &&
+            M6Radio.desired
+        ) {
+            if ((event?.repeatCount ?: 0) > 0) return true
+            val dir = if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) 1 else -1
+            RadioLog.d("media: " + (if (dir > 0) "next" else "prev") + " radio")
+            M6Radio.step(dir)
+            return true
+        }
         when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_NEXT -> {
                 RadioLog.d("media: next source=" + pc.source)

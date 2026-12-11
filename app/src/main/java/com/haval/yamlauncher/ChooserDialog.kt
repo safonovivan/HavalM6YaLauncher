@@ -44,6 +44,7 @@ class ChooserDialog(
     var favoriteIds: Set<String> = emptySet()
     var showSubtitles = false
     var onFavoriteToggle: ((String) -> Boolean)? = null
+    var onDismiss: (() -> Unit)? = null
 
     init {
         val card = LinearLayout(context).apply {
@@ -68,6 +69,7 @@ class ChooserDialog(
         card.addView(body, bodyLp)
 
         dialog.setContentView(card)
+        dialog.setOnDismissListener { onDismiss?.invoke() }
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout(dp(780), dp(518))

@@ -25,6 +25,10 @@ object M6Radio {
         private set
 
     private var scanning = false
+    private var scanRose = false
+    private var scanBand: Int? = null
+    private var scanFreq: Int? = null
+    private var lastPush: M6StationInfo? = null
 
     private var audioFocus = false
     private var oemFocus = false
@@ -105,6 +109,9 @@ object M6Radio {
     fun startScan() {
         if (scanning) return
         scanning = true
+        scanRose = false
+        scanBand = null
+        scanFreq = null
         val app = appContext
         RadioLog.d(
             "m6 scan start list=" + stations.size +
@@ -123,6 +130,10 @@ object M6Radio {
     fun stopScan() {
         if (!scanning) return
         scanning = false
+        scanRose = false
+        scanBand = null
+        scanFreq = null
+        notifyChanged()
         client?.stopSearch()
         client?.loadStations { list ->
             val app = appContext ?: return@loadStations
@@ -137,6 +148,39 @@ object M6Radio {
             RadioLog.d("m6 scan applied list=" + fresh.size + " fav=0")
             notifyChanged()
         }
+    }
+
+    fun step(dir: Int) {
+        val items = stations.sortedWith(compareBy({ it.band }, { it.freqKhz }))
+        if (items.isEmpty()) {
+            RadioLog.d("m6 step empty dir=" + dir)
+            return
+        }
+        val current = station
+        if (current == null) {
+            val target = if (dir > 0) items.first() else items.last()
+            RadioLog.d("m6 step dir=" + dir + " from=- to=" + M6StationStore.key(target.band, target.freqKhz))
+            tune(target)
+            return
+        }
+        val index = items.indexOfFirst { it.band == current.band && it.freqKhz == current.freqKhz }
+        val target = if (index >= 0) {
+            items[(index + dir + items.size) % items.size]
+        } else if (dir > 0) {
+            items.firstOrNull { it.band > current.band || (it.band == current.band && it.freqKhz > current.freqKhz) } ?: items.first()
+        } else {
+            items.lastOrNull { it.band < current.band || (it.band == current.band && it.freqKhz < current.freqKhz) } ?: items.last()
+        }
+        if (target.band == current.band && target.freqKhz == current.freqKhz) {
+            RadioLog.d("m6 step same dir=" + dir + " key=" + M6StationStore.key(target.band, target.freqKhz))
+            return
+        }
+        RadioLog.d(
+            "m6 step dir=" + dir +
+                " from=" + M6StationStore.key(current.band, current.freqKhz) +
+                " to=" + M6StationStore.key(target.band, target.freqKhz)
+        )
+        tune(target)
     }
 
     fun tune(info: M6StationInfo) {
@@ -155,6 +199,7 @@ object M6Radio {
     fun toggleFavorite(band: Int, freqKhz: Int): Boolean {
         val app = appContext ?: return false
         val now = M6StationStore.toggleFavorite(app, band, freqKhz)
+        RadioLog.d("m6 fav band=" + band + " freq=" + freqKhz + " on=" + now)
         notifyChanged()
         return now
     }
@@ -165,9 +210,36 @@ object M6Radio {
     }
 
     private fun onStation(info: M6StationInfo) {
+        if (samePush(lastPush, info)) return
+        lastPush = info
         RadioLog.d("m6 station push band=" + info.band + " freq=" + info.freqKhz)
         station = info
+        if (scanning) detectScanEnd(info)
         notifyChanged()
+    }
+
+    private fun samePush(a: M6StationInfo?, b: M6StationInfo): Boolean =
+        a != null && a.band == b.band && a.freqKhz == b.freqKhz && a.name == b.name &&
+            a.valid == b.valid && a.stereo == b.stereo && a.searchStatus == b.searchStatus
+
+    private fun detectScanEnd(info: M6StationInfo) {
+        if (info.band != 0) return
+        val band = scanBand
+        val freq = scanFreq
+        if (band != null && freq != null && band == info.band) {
+            if (info.freqKhz > freq) {
+                scanRose = true
+            } else if (info.freqKhz < freq && scanRose) {
+                RadioLog.d(
+                    "m6 scan wrap band=" + info.band +
+                        " last=" + freq + " freq=" + info.freqKhz + " auto stop"
+                )
+                stopScan()
+                return
+            }
+        }
+        scanBand = info.band
+        scanFreq = info.freqKhz
     }
 
     private fun onReady() {

@@ -45,6 +45,7 @@ class M6Activity : Activity() {
     private var listBox: LinearLayout? = null
     private var listScroll: ScrollView? = null
     private var listSignature: String? = null
+    private val heartViews = HashMap<String, ImageView>()
     private var rightColumn: LinearLayout? = null
     private var statusIcons: StatusIcons? = null
     private var carPresenter: CarPresenter? = null
@@ -98,6 +99,22 @@ class M6Activity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         RadioLog.d("m6 key code=" + event.keyCode + " action=" + event.action + " repeat=" + event.repeatCount)
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+            if ((event?.repeatCount ?: 0) > 0) return true
+            val dir = if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) 1 else -1
+            if (tab == 1 || M6Radio.desired) {
+                RadioLog.d("media: " + (if (dir > 0) "next" else "prev") + " radio")
+                M6Radio.step(dir)
+            } else {
+                RadioLog.d("media: " + (if (dir > 0) "next" else "prev") + " other")
+                if (dir > 0) other?.next() else other?.prev()
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onDestroy() {
@@ -351,7 +368,7 @@ class M6Activity : Activity() {
         row.addView(favoriteButton, LinearLayout.LayoutParams(dp(64), dp(64)))
 
         row.addView(view.iconButton(R.drawable.ic_prev, 64, 48, if (p.dark) p.muted else p.text) {
-            M6Radio.seekDown()
+            M6Radio.step(-1)
         }, LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginStart = dp(18) })
 
         val playButton = view.circleButton(R.drawable.ic_play, 80, 48, p.accent, p.onAccent) {
@@ -372,7 +389,7 @@ class M6Activity : Activity() {
         })
 
         row.addView(view.iconButton(R.drawable.ic_next, 64, 48, if (p.dark) p.muted else p.text) {
-            M6Radio.seekUp()
+            M6Radio.step(1)
         })
 
         row.addView(view.plainControl(R.drawable.ic_yam_like, false) { showFavorites() },
@@ -429,7 +446,16 @@ class M6Activity : Activity() {
         val info = M6Radio.station ?: return
         M6Radio.toggleFavorite(info.band, info.freqKhz)
         updateFavorite()
-        rebuildList("fav")
+        syncHeart(M6StationStore.key(info.band, info.freqKhz))
+    }
+
+    private fun syncHeart(key: String) {
+        val heart = heartViews[key] ?: return
+        val band = key.substringBefore(":").toIntOrNull() ?: return
+        val freq = key.substringAfter(":").toIntOrNull() ?: return
+        val favorite = M6Radio.isFavorite(band, freq)
+        heart.setImageResource(if (favorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline)
+        heart.setColorFilter(if (favorite) p.accent else p.muted)
     }
 
     private fun showFavorites() {
@@ -438,14 +464,16 @@ class M6Activity : Activity() {
         val chooser = ChooserDialog(this, p, "Избранное")
         chooser.showSubtitles = true
         chooser.favoriteIds = favorites.map { M6StationStore.key(it.band, it.freqKhz) }.toSet()
+        val changed = LinkedHashSet<String>()
         chooser.onFavoriteToggle = { id ->
             val band = id.substringBefore(":").toIntOrNull() ?: 0
             val freq = id.substringAfter(":").toIntOrNull() ?: 0
             M6Radio.toggleFavorite(band, freq)
             updateFavorite()
-            rebuildList("fav")
+            changed.add(id)
             M6Radio.isFavorite(band, freq)
         }
+        chooser.onDismiss = { changed.forEach { syncHeart(it) } }
         chooser.show()
         if (favorites.isEmpty()) {
             chooser.showEmpty("Нет избранных частот")
@@ -548,6 +576,7 @@ class M6Activity : Activity() {
         }
         val scrollY = listScroll?.scrollY ?: 0
         box.removeAllViews()
+        heartViews.clear()
         if (tab == 1) {
             val items = M6Radio.stations
             if (items.isEmpty()) {
@@ -669,15 +698,18 @@ class M6Activity : Activity() {
         } else {
             row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         }
+        val key = M6StationStore.key(info.band, info.freqKhz)
         val heart = ImageView(this).apply {
+            tag = key
             setImageResource(if (favorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline)
             setColorFilter(if (favorite) p.accent else p.muted)
             isClickable = true
             setOnClickListener {
                 M6Radio.toggleFavorite(info.band, info.freqKhz)
-                rebuildList("fav")
+                syncHeart(key)
             }
         }
+        heartViews[key] = heart
         row.addView(heart, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(10) })
         return row
     }
@@ -695,6 +727,7 @@ class M6Activity : Activity() {
             updatePlayIcon()
             updateFavorite()
             updateCover()
+            scanning = M6Radio.scanActive()
             searchIcon?.setColorFilter(if (scanning) p.accent else p.muted)
             if (tab == 1 && appliedVersion != M6Radio.stationsVersion) rebuildList("radio")
         }

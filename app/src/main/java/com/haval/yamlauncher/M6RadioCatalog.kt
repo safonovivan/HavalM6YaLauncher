@@ -81,10 +81,6 @@ object M6RadioCatalog {
 
     @Synchronized
     fun addListener(listener: () -> Unit) {
-        if (loaded) {
-            listener()
-            return
-        }
         listeners.add(listener)
     }
 
