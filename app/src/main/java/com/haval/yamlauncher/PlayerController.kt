@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.media3.session.MediaSession
+import java.util.UUID
 
 class PlayerController(
     private val context: Context,
@@ -310,6 +311,7 @@ class PlayerController(
         releaseSession()
         player ?: return
         mediaSession = MediaSession.Builder(context, player)
+            .setId("m6-" + UUID.randomUUID())
             .setCallback(object : MediaSession.Callback {
                 override fun onMediaButtonEvent(
                     session: MediaSession,

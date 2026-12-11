@@ -58,7 +58,7 @@ class PermissionsDialog(
 
         val homeSub = text("", 17f, p.muted, 400).apply { setPadding(0, dp(4), 0, 0) }
         val homeButton = chip("Назначить") {
-            LauncherPerms.assignHome(host)
+            LauncherPerms.openHomeSettings(host)
             refresh()
         }
         card.addView(row("Главный экран", homeSub, homeButton))

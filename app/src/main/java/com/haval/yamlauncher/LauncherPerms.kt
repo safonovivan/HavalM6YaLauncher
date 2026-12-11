@@ -1,9 +1,7 @@
 package com.haval.yamlauncher
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.provider.Settings
 
@@ -21,28 +19,15 @@ object LauncherPerms {
         false
     }
 
-    fun assignHome(context: Context): Boolean = try {
-        if (isHome(context)) {
-            true
-        } else {
-            val filter = IntentFilter(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-                addCategory(Intent.CATEGORY_DEFAULT)
+    fun openHomeSettings(context: Context) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        } catch (t: Throwable) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (e: Throwable) {
             }
-            val me = ComponentName(context, MainActivity::class.java)
-            @Suppress("DEPRECATION")
-            context.packageManager.clearPackagePreferredActivities(context.packageName)
-            @Suppress("DEPRECATION")
-            context.packageManager.addPreferredActivity(
-                filter,
-                IntentFilter.MATCH_CATEGORY_EMPTY,
-                arrayOf(me),
-                me
-            )
-            true
         }
-    } catch (t: Throwable) {
-        false
     }
 
     fun accessibilityDeclared(context: Context): Boolean = try {

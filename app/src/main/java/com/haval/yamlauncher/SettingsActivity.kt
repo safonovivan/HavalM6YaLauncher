@@ -35,6 +35,7 @@ class SettingsActivity : Activity() {
     private var downloadsTicker: Runnable? = null
     private val tasks = TaskScope()
     private var accessStateSeen = -1
+    private var homeStateSeen = false
     private val accessListener: () -> Unit = {
         runOnUiThread {
             val state = LauncherPerms.accessibility(this)
@@ -87,6 +88,7 @@ class SettingsActivity : Activity() {
         p = palette(ThemeStore.mode(this), ThemeStore.accent(this))
         window.setBackgroundDrawable(ColorDrawable(p.bg))
         hideSystemUi()
+        homeStateSeen = LauncherPerms.isHome(this)
         setContentView(buildRoot())
         lastSection = section
         val list = findViewById<ScrollView>(LIST_ID)
@@ -321,8 +323,9 @@ class SettingsActivity : Activity() {
             }
 
             else -> {
-                addRow(panel, "Главный экран", "Сделать лаунчер основным",
-                    chip("Назначить", true) { setAsHome() })
+                addRow(panel, "Главный экран",
+                    if (homeStateSeen) "Выбран по умолчанию" else "Не выбран",
+                    chip(if (homeStateSeen) "Готово" else "Назначить", !homeStateSeen) { setAsHome() })
 
                 val accessOn = LauncherPerms.accessibility(this) == LauncherPerms.ACCESS_ON
                 addRow(panel, "Специальные возможности", LauncherPerms.accessibilityText(this),
@@ -522,28 +525,11 @@ class SettingsActivity : Activity() {
     }
 
     private fun setAsHome() {
-        try {
-            if (LauncherPerms.isHome(this)) {
-                Toast.makeText(this, "Лаунчер уже главный", Toast.LENGTH_SHORT).show()
-                return
-            }
-            if (LauncherPerms.assignHome(this)) {
-                Toast.makeText(this, "Лаунчер назначен главным", Toast.LENGTH_SHORT).show()
-                render()
-                return
-            }
-            throw IllegalStateException("home assign failed")
-        } catch (t: Throwable) {
-            Toast.makeText(this, "Нет права — откройте выбор лаунчера", Toast.LENGTH_SHORT).show()
-            try {
-                startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
-            } catch (e: Throwable) {
-                try {
-                    startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-                } catch (ignored: Throwable) {
-                }
-            }
+        if (LauncherPerms.isHome(this)) {
+            Toast.makeText(this, "Лаунчер уже главный", Toast.LENGTH_SHORT).show()
+            return
         }
+        LauncherPerms.openHomeSettings(this)
     }
 
     private fun applySystemBars(on: Boolean) {
@@ -897,6 +883,7 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemUi()
+        if (LauncherPerms.isHome(this) != homeStateSeen) render()
         accessStateSeen = LauncherPerms.accessibility(this)
         StockGuardService.addConnectionListener(accessListener)
         notifyStateSeen = LauncherPerms.notifications(this)
