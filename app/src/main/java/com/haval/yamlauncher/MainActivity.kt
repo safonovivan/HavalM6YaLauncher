@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private var statusIcons: StatusIcons? = null
     private lateinit var pc: PlayerController
     private var provider: CarStateProvider? = null
+    private val carValuesListener: (CarValues) -> Unit = { values -> applyValues(values) }
     private var carPresenter: CarPresenter? = null
     private var clockView: TextClock? = null
     private var appliedMode: ThemeMode? = null
@@ -111,10 +112,9 @@ class MainActivity : Activity() {
         UiMode.policy(this)
         render()
 
-        provider = CarStateProvider(this) { values ->
-                applyValues(values)
-        }
-        provider?.start()
+        provider = CarStateProvider.shared(this)
+        provider?.addListener(carValuesListener)
+        provider?.acquire()
 
         pc.radio.onPlayingChanged = { playing ->
             updatePlayIcon(playing)
@@ -279,7 +279,9 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
         }
         cancelReverseRestore()
-        provider?.stop()
+        provider?.removeListener(carValuesListener)
+        provider?.release()
+        provider = null
         pc.radio.release()
         pc.music.release()
     }

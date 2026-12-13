@@ -71,6 +71,7 @@ class BcmServiceClient(
                         "BCM_RearLidSts" -> { state = state.copy(trunkOpen = signalValue != 0) }
                         "VCU_VehSpd" -> { if (signalValue >= 0) state = state.copy(speed = signalValue) }
                         "BCM_Coolant_R" -> { if (signalValue > 0 && signalValue <= 120) state = state.copy(engineTemp = signalValue) }
+                        "BCM_TRANS_OIL_TEMP_R" -> { if (signalValue > -40 && signalValue < 150) state = state.copy(transTemp = signalValue) }
                         "BCM_SystemPower_R" -> { if (signalValue in 0..3) state = state.copy(powerState = signalValue) }
                         "BCM_VCU_GearSts_R" -> {
                             val g = when (signalValue) {

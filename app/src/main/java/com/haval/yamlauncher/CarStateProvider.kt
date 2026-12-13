@@ -1,6 +1,7 @@
 package com.haval.yamlauncher
 
 import android.content.Context
+import java.util.concurrent.CopyOnWriteArraySet
 
 data class CarValues(
     val speed: Int? = null,
@@ -11,33 +12,46 @@ data class CarValues(
     val gearRaw: String? = null
 )
 
-class CarStateProvider(
-    private val context: Context,
-    private val onValues: (CarValues) -> Unit
-) {
+class CarStateProvider private constructor(private val context: Context) {
     private var client: BcmServiceClient? = null
     private var raw = CarState()
     private var running = false
     private var last: CarValues? = null
+    private var users = 0
+    private val listeners = CopyOnWriteArraySet<(CarValues) -> Unit>()
 
-    fun start() {
+    fun addListener(listener: (CarValues) -> Unit) {
+        listeners.add(listener)
+        last?.let { listener(it) }
+    }
+
+    fun removeListener(listener: (CarValues) -> Unit) {
+        listeners.remove(listener)
+    }
+
+    fun acquire() {
+        users++
         if (running) return
         running = true
-
+        raw = CarState()
+        last = null
         client = BcmServiceClient(context) { state ->
             raw = state
             publishFromRaw()
         }
         client?.bind()
         McuVoltage.start()
-
         publishFromRaw()
     }
 
-    fun stop() {
+    fun release() {
+        if (users <= 0) return
+        users--
+        if (users > 0 || !running) return
         running = false
         client?.unbind()
         client = null
+        last = null
     }
 
     fun refresh() {
@@ -62,6 +76,16 @@ class CarStateProvider(
     private fun publish(values: CarValues) {
         if (values == last) return
         last = values
-        onValues(values)
+        listeners.toList().forEach { it(values) }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: CarStateProvider? = null
+
+        fun shared(context: Context): CarStateProvider =
+            instance ?: synchronized(this) {
+                instance ?: CarStateProvider(context.applicationContext).also { instance = it }
+            }
     }
 }
