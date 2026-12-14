@@ -42,6 +42,7 @@ class M6Activity : Activity() {
     private var favoriteIcon: ImageView? = null
     private var coverImage: ImageView? = null
     private var coverNote: ImageView? = null
+    private var coverBox: FrameLayout? = null
     private var listBox: LinearLayout? = null
     private var listScroll: ScrollView? = null
     private var listSignature: String? = null
@@ -140,6 +141,7 @@ class M6Activity : Activity() {
         favoriteIcon = null
         coverImage = null
         coverNote = null
+        coverBox = null
         listBox = null
         listScroll = null
         listSignature = null
@@ -322,6 +324,8 @@ class M6Activity : Activity() {
         subView = view.subtitle
         coverImage = view.coverImage
         coverNote = view.coverNote
+        coverBox = view.coverBox
+        coverBox?.post { if (tab == 1 && !isFinishing && !isDestroyed) updateCover() }
         if (tab == 0) {
             view.coverNote?.visibility = View.VISIBLE
         }
@@ -801,12 +805,12 @@ class M6Activity : Activity() {
             note?.visibility = View.VISIBLE
             return
         }
-        val size = dp(155)
+        val size = coverBox?.width?.takeIf { it > 0 } ?: dp(340)
         val key = match.logoId.toString() + "@" + size
         val lp = image.layoutParams as? FrameLayout.LayoutParams
         if (lp != null) {
-            lp.width = size
-            lp.height = size
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
             lp.gravity = Gravity.CENTER
             image.layoutParams = lp
         }
