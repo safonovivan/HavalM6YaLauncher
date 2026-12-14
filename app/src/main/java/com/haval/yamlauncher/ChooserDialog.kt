@@ -261,7 +261,7 @@ class ChooserDialog(
             }
         }
 
-        val icon = row.findViewWithTag<ImageView>("entry_icon") ?: return
+        val icon = row.getChildAt(0) as? ImageView ?: return
         val logoId = item.logoId
         if (logoId != null) {
             icon.tag = logoId

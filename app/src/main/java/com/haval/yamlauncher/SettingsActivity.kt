@@ -319,6 +319,20 @@ class SettingsActivity : Activity() {
                             Toast.makeText(this, "HVAC не ответил", Toast.LENGTH_SHORT).show()
                         }
                         render()
+                    }, last = false)
+                addRow(panel, "Вентилятор +", "Увеличить скорость",
+                    chip("+", true) {
+                        if (!HvacClient.fanUp()) {
+                            Toast.makeText(this, "HVAC не ответил", Toast.LENGTH_SHORT).show()
+                        }
+                        render()
+                    }, last = false)
+                addRow(panel, "Вентилятор −", "Уменьшить скорость",
+                    chip("−", true) {
+                        if (!HvacClient.fanDown()) {
+                            Toast.makeText(this, "HVAC не ответил", Toast.LENGTH_SHORT).show()
+                        }
+                        render()
                     }, last = true)
             }
 
