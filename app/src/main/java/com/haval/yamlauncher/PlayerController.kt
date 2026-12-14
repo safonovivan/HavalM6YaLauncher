@@ -247,7 +247,7 @@ class PlayerController(
 
     fun restorePlayback() {
         val state = PlaybackStore.load(context) ?: return
-        val autoplay = SettingsStore.autoResume(context)
+        val autoplay = SettingsStore.autoResume(context) && !SettingsStore.m6WasPlaying(context)
         restoringPlayback = true
 
         source = state.source

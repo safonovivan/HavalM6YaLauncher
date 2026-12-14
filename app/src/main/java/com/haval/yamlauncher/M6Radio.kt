@@ -65,10 +65,15 @@ object M6Radio {
         listeners.toList().forEach { it() }
     }
 
+    private fun persistPlaying(playing: Boolean) {
+        appContext?.let { SettingsStore.setM6WasPlaying(it, playing) }
+    }
+
     fun play() {
         if (desired) return
         desired = true
         transient = false
+        persistPlaying(true)
         RadioLog.d("m6 radio play")
         requestAudioFocus()
         requestTuner()
@@ -79,6 +84,7 @@ object M6Radio {
         RadioLog.d("m6 radio pause desired=" + desired + " audible=" + audible)
         desired = false
         transient = false
+        persistPlaying(false)
         stopAudio()
         abandonAudioFocus()
         notifyChanged()
@@ -89,6 +95,7 @@ object M6Radio {
     }
 
     fun yieldToOwn() {
+        persistPlaying(false)
         if (!desired && !audible) return
         RadioLog.d("m6 radio yieldToOwn desired=" + desired + " audible=" + audible)
         desired = false
@@ -261,6 +268,7 @@ object M6Radio {
                 audioFocus = false
                 desired = false
                 transient = false
+                persistPlaying(false)
                 stopAudio()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,

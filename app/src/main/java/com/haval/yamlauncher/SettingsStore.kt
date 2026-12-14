@@ -30,6 +30,7 @@ object SettingsStore {
     private const val KEY_RAIL_NAV_PACKAGE = "rail_nav_pkg"
     private const val KEY_PERMS_SHOWN = "perms_shown"
     private const val KEY_M6_TAB = "m6_tab"
+    private const val KEY_M6_WAS_PLAYING = "m6_was_playing"
 
     private const val DEFAULT_NAV_PACKAGE = "ru.yandex.yandexnavi"
 
@@ -167,6 +168,12 @@ object SettingsStore {
 
     fun setM6Tab(c: Context, tab: Int) {
         prefs(c).edit().putInt(KEY_M6_TAB, tab.coerceIn(0, 1)).commit()
+    }
+
+    fun m6WasPlaying(c: Context): Boolean = prefs(c).getBoolean(KEY_M6_WAS_PLAYING, false)
+
+    fun setM6WasPlaying(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_M6_WAS_PLAYING, on).commit()
     }
 
     fun tileLabel(index: Int): String = TILE_LABELS.getOrElse(index) { TILE_LABELS[0] }
