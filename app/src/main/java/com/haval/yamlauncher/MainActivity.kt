@@ -118,7 +118,10 @@ class MainActivity : Activity() {
 
         pc.radio.onPlayingChanged = { playing ->
             updatePlayIcon(playing)
-            if (playing) M6Radio.yieldToOwn()
+            if (playing) {
+                SettingsStore.setM6WasPlaying(this@MainActivity, false)
+                M6Radio.yieldToOwn()
+            }
         }
         tasks.launch { FmPlayApi.stations() }
 
@@ -132,7 +135,10 @@ class MainActivity : Activity() {
             }
             onPlaying = { playing ->
                 if (pc.source == 0) updatePlayIcon(playing)
-                if (playing) M6Radio.yieldToOwn()
+                if (playing) {
+                    SettingsStore.setM6WasPlaying(this@MainActivity, false)
+                    M6Radio.yieldToOwn()
+                }
             }
             onFeedback = { type, track, played -> musicUi.sendWaveFeedback(type, track, played) }
             onError = { message -> Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show() }

@@ -95,7 +95,6 @@ object M6Radio {
     }
 
     fun yieldToOwn() {
-        persistPlaying(false)
         if (!desired && !audible) return
         RadioLog.d("m6 radio yieldToOwn desired=" + desired + " audible=" + audible)
         desired = false
