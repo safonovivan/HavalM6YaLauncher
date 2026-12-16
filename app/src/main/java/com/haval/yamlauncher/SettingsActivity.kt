@@ -202,13 +202,6 @@ class SettingsActivity : Activity() {
         }
 
         card.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-
-        val version = text("Версия " + appVersion() + "\nСборка личная", 17f, withAlpha(p.muted, 0xB3), 400)
-        version.setLineSpacing(dp(3).toFloat(), 1f)
-        version.setPadding(dp(16), dp(8), dp(16), dp(8))
-        card.addView(version, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
         return card
     }
 
@@ -558,7 +551,7 @@ class SettingsActivity : Activity() {
         }
 
         val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        labels.addView(text("Версия лаунчера", 22f, p.text, 600))
+        labels.addView(text("Версия лаунчера " + Updates.installedVersion(this), 22f, p.text, 600))
         val status = text("", 17f, p.muted, 400).apply { setPadding(0, dp(4), 0, 0) }
         labels.addView(status)
         header.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -658,12 +651,6 @@ class SettingsActivity : Activity() {
         } catch (t: Throwable) {
             Toast.makeText(this, "Нет права WRITE_SECURE_SETTINGS", Toast.LENGTH_SHORT).show()
         }
-    }
-
-    private fun appVersion(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
-    } catch (t: Throwable) {
-        "?"
     }
 
     private fun rowActionOf(v: View?): Runnable? {
