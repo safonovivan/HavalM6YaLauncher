@@ -53,17 +53,11 @@ class MusicActions(
         }
         val token = requireToken() ?: return
 
-        val cached = pc.likesCache
-        if (cached.isNotEmpty()) {
-            pc.startMusic("likes", cached, token, wave = false)
-            return
-        }
-
         if (loading) return
         loading = true
         Toast.makeText(activity, "Загружаю «Мне нравится»…", Toast.LENGTH_SHORT).show()
         tasks.launch {
-            val tracks = pc.loadLikes(token)
+            val tracks = pc.loadLikes(token, force = true)
             activity.runOnUiThread {
                 loading = false
                 if (tracks.isEmpty()) {
@@ -80,15 +74,10 @@ class MusicActions(
         val dialog = ChooserDialog(activity, palette(), "Мне нравится")
         dialog.show()
 
-        val cached = pc.likesCache
-        if (cached.isNotEmpty()) {
-            fillLikesDialog(dialog, cached)
-            return
-        }
-
         tasks.launch {
-            val tracks = pc.loadLikes(token)
+            val tracks = pc.loadLikes(token, force = true)
             activity.runOnUiThread {
+                if (!dialog.isShowing()) return@runOnUiThread
                 if (tracks.isEmpty()) {
                     dialog.showEmpty("В «Мне нравится» пока пусто")
                 } else {
@@ -168,6 +157,7 @@ class MusicActions(
         tasks.launch {
             val uid = pc.ensureUid(token)
             val tracks = if (uid == null) emptyList() else YandexMusic.playlistTracks(token, uid, playlist.kind)
+            pc.loadLikes(token, force = true)
             activity.runOnUiThread {
                 if (tracks.isEmpty()) {
                     Toast.makeText(activity, "Не удалось загрузить плейлист", Toast.LENGTH_SHORT).show()

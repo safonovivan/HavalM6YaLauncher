@@ -100,13 +100,10 @@ object Downloads {
         try {
             val token = YandexAuth.token(context) ?: return
 
-            var tracks = LikesStore.load(context)
-            if (tracks.isEmpty()) {
-                val uid = YandexMusic.uid(token) ?: return
-                tracks = YandexMusic.liked(token, uid)
-                if (tracks.isNotEmpty()) LikesStore.save(context, tracks)
-            }
+            val uid = YandexMusic.uid(token) ?: return
+            val tracks = YandexMusic.liked(token, uid)
             if (tracks.isEmpty()) return
+            LikesStore.save(context, tracks)
 
             SettingsStore.prefs(context).edit().putInt(KEY_TOTAL, tracks.size).apply()
 

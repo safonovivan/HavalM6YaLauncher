@@ -66,14 +66,16 @@ class PlayerController(
         return uid
     }
 
-    fun loadLikes(token: String): List<YmTrack> {
-        val fromMemory = likesCache
-        if (fromMemory.isNotEmpty()) return fromMemory
+    fun loadLikes(token: String, force: Boolean = false): List<YmTrack> {
+        if (!force) {
+            val fromMemory = likesCache
+            if (fromMemory.isNotEmpty()) return fromMemory
 
-        val fromDisk = LikesStore.load(context)
-        if (fromDisk.isNotEmpty()) {
-            likesCache = fromDisk
-            return fromDisk
+            val fromDisk = LikesStore.load(context)
+            if (fromDisk.isNotEmpty()) {
+                likesCache = fromDisk
+                return fromDisk
+            }
         }
 
         val uid = ensureUid(token)
@@ -172,7 +174,6 @@ class PlayerController(
     fun isLiked(track: YmTrack?): Boolean {
         track ?: return false
         likedOverrides[track.id]?.let { return it }
-        track.liked?.let { return it }
         return likesCache.any { it.id == track.id }
     }
 
