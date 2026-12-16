@@ -33,6 +33,7 @@ class SettingsActivity : Activity() {
     private val LIST_ID = 0x0A550001
     private val uiHandler = Handler(Looper.getMainLooper())
     private var downloadsTicker: Runnable? = null
+    private var updatesTicker: Runnable? = null
     private val tasks = TaskScope()
     private var accessStateSeen = -1
     private var homeStateSeen = false
@@ -64,7 +65,8 @@ class SettingsActivity : Activity() {
         Section("Автомобиль", "Данные автомобиля", R.drawable.ic_car),
         Section("Музыка", "Аккаунт и воспроизведение", R.drawable.ic_headphones),
         Section("Система", "Интерфейс и программа", R.drawable.ic_sun),
-        Section("Эксперименты", "Проверка возможностей", R.drawable.ic_speed)
+        Section("Эксперименты", "Проверка возможностей", R.drawable.ic_speed),
+        Section("Обновления", "Обновление лаунчера", R.drawable.ic_tile_store)
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +82,8 @@ class SettingsActivity : Activity() {
     private fun render() {
         downloadsTicker?.let { uiHandler.removeCallbacks(it) }
         downloadsTicker = null
+        updatesTicker?.let { uiHandler.removeCallbacks(it) }
+        updatesTicker = null
         keepScroll = if (section == lastSection) {
             findViewById<ScrollView>(LIST_ID)?.scrollY ?: 0
         } else {
@@ -336,6 +340,10 @@ class SettingsActivity : Activity() {
                     }, last = true)
             }
 
+            6 -> {
+                addUpdatesRow(panel)
+            }
+
             else -> {
                 addRow(panel, "Главный экран",
                     if (homeStateSeen) "Выбран по умолчанию" else "Не выбран",
@@ -536,6 +544,91 @@ class SettingsActivity : Activity() {
         }
         downloadsTicker = ticker
         uiHandler.post(ticker)
+    }
+
+    private fun addUpdatesRow(panel: LinearLayout) {
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), dp(12))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(text("Версия лаунчера", 22f, p.text, 600))
+        val status = text("", 17f, p.muted, 400).apply { setPadding(0, dp(4), 0, 0) }
+        labels.addView(status)
+        header.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val action = chip("Проверить", true) { onUpdateAction() }
+        header.addView(action)
+
+        cell.addView(header)
+
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val fill = View(this).apply { background = rounded(p.accent, 3) }
+        val rest = View(this).apply { background = rounded(p.track, 3) }
+        bar.addView(fill, LinearLayout.LayoutParams(0, dp(5), 0.001f))
+        bar.addView(rest, LinearLayout.LayoutParams(0, dp(5), 0.999f))
+        cell.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
+            topMargin = dp(10)
+        })
+
+        panel.addView(cell, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        updatesTicker?.let { uiHandler.removeCallbacks(it) }
+        val ticker = object : Runnable {
+            override fun run() {
+                val snap = Updates.snapshot(this@SettingsActivity)
+                status.text = snap.status
+                (action as? TextView)?.text = snap.actionLabel
+                action.isEnabled = snap.actionEnabled
+                action.alpha = if (snap.actionEnabled) 1f else 0.5f
+
+                val fraction = if (snap.total > 0) snap.done.toFloat() / snap.total else 0f
+                val safe = fraction.coerceIn(0.001f, 0.999f)
+                (fill.layoutParams as? LinearLayout.LayoutParams)?.let {
+                    it.weight = safe
+                    fill.layoutParams = it
+                }
+                (rest.layoutParams as? LinearLayout.LayoutParams)?.let {
+                    it.weight = 1f - safe
+                    rest.layoutParams = it
+                }
+
+                uiHandler.postDelayed(this, 700L)
+            }
+        }
+        updatesTicker = ticker
+        uiHandler.post(ticker)
+    }
+
+    private fun onUpdateAction() {
+        val snap = Updates.snapshot(this)
+        if (!snap.actionEnabled) return
+        if (snap.canUpdate) {
+            if (!packageManager.canRequestPackageInstalls()) {
+                Toast.makeText(this, "Разрешите установку приложений для лаунчера", Toast.LENGTH_LONG).show()
+                try {
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                            .setData(Uri.parse("package:" + packageName))
+                    )
+                } catch (t: Throwable) {
+                    Toast.makeText(this, "Раздел настроек недоступен", Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+            Updates.startUpdate(this)
+        } else {
+            Updates.startCheck(this)
+        }
     }
 
     private fun setAsHome() {
@@ -909,6 +1002,7 @@ class SettingsActivity : Activity() {
         StockGuardService.removeConnectionListener(accessListener)
         MediaNotificationListener.removeListener(notifyListener)
         downloadsTicker?.let { uiHandler.removeCallbacks(it) }
+        updatesTicker?.let { uiHandler.removeCallbacks(it) }
     }
 
     private fun text(value: String, sizeSp: Float, color: Int, weight: Int): TextView =
