@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.audiofx.AudioEffect
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
@@ -268,7 +269,7 @@ object ImageCache {
     private val io = Executors.newFixedThreadPool(2)
     private val handler = Handler(Looper.getMainLooper())
     private val inFlight = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
-    private val failedUrls = LinkedHashMap<String, MutableList<(Bitmap?) -> Unit>>()
+    private val pending = LinkedHashMap<String, MutableList<(Bitmap?) -> Unit>>()
 
     @Volatile
     private var appContext: Context? = null
@@ -276,11 +277,9 @@ object ImageCache {
     @Volatile
     private var networkWatcher: ConnectivityManager.NetworkCallback? = null
 
-    @Volatile
-    private var networkValidated = false
-
     fun init(context: Context) {
         appContext = context.applicationContext
+        watchNetwork()
     }
 
     fun load(url: String?, onBitmap: (Bitmap?) -> Unit) {
@@ -293,7 +292,7 @@ object ImageCache {
             return
         }
         synchronized(this) {
-            failedUrls.remove(url)
+            pending.remove(url)
             val running = inFlight[url]
             if (running != null) {
                 running.add(onBitmap)
@@ -302,6 +301,10 @@ object ImageCache {
             inFlight[url] = mutableListOf(onBitmap)
         }
         fetch(url)
+    }
+
+    fun retryPending() {
+        handler.post { retryPendingUrls("ui") }
     }
 
     private fun fetch(url: String) {
@@ -324,7 +327,7 @@ object ImageCache {
                 }
                 RadioLog.d("cover failed: " + host(url))
                 callbacks.forEach { it(null) }
-                synchronized(this) { failedUrls[url] = callbacks }
+                synchronized(this) { pending[url] = callbacks }
                 watchNetwork()
             }
         }
@@ -336,22 +339,17 @@ object ImageCache {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         val watcher = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                handler.post { retryFailed("net") }
-            }
-
-            override fun onLost(network: Network) {
-                networkValidated = false
+                handler.post { retryPendingUrls("net") }
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                if (!validated) {
-                    networkValidated = false
-                    return
-                }
-                if (networkValidated) return
-                networkValidated = true
-                handler.post { retryFailed("validated") }
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                handler.post { retryPendingUrls("validated") }
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                handler.post { retryPendingUrls("link") }
             }
         }
         networkWatcher = watcher
@@ -362,10 +360,10 @@ object ImageCache {
         }
     }
 
-    private fun retryFailed(reason: String) {
-        val urls = synchronized(this) { failedUrls.keys.toList() }
+    private fun retryPendingUrls(reason: String) {
+        val urls = synchronized(this) { pending.keys.toList() }
         urls.forEach { url ->
-            val callbacks = synchronized(this) { failedUrls.remove(url) } ?: return@forEach
+            val callbacks = synchronized(this) { pending.remove(url) } ?: return@forEach
             RadioLog.d("cover retry: " + host(url) + " " + reason)
             var start = false
             synchronized(this) {

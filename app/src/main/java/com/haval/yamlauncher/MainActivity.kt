@@ -121,6 +121,7 @@ class MainActivity : Activity() {
             if (playing) {
                 SettingsStore.setM6WasPlaying(this@MainActivity, false)
                 M6Radio.yieldToOwn()
+                ImageCache.retryPending()
             }
         }
         tasks.launch { FmPlayApi.stations() }
@@ -138,6 +139,7 @@ class MainActivity : Activity() {
                 if (playing) {
                     SettingsStore.setM6WasPlaying(this@MainActivity, false)
                     M6Radio.yieldToOwn()
+                    ImageCache.retryPending()
                 }
             }
             onFeedback = { type, track, played -> musicUi.sendWaveFeedback(type, track, played) }
@@ -684,6 +686,7 @@ class MainActivity : Activity() {
             render()
         }
         reapplyCover()
+        ImageCache.retryPending()
         carPresenter?.applyVisibility()
         hideSystemUi()
         refreshStatusIcons()
