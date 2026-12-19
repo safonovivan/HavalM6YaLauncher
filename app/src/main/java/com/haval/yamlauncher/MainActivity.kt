@@ -73,6 +73,8 @@ class MainActivity : Activity() {
         RadioLog.init(this)
         CanLog.init(this)
         ImageCache.init(this)
+        SettingsStore.refreshLmodSupport(this)
+        SettingsStore.applyLmod(this)
         statusIcons = StatusIcons(this, { p }, ::toggleWifi, ::toggleBt, ::handleVoiceAssistant)
         statusIcons?.register()
         carPresenter = CarPresenter(this, { p }, ::handleGear) { values -> bridge.broadcastCan(values) }

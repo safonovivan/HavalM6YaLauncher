@@ -1,9 +1,14 @@
 package com.haval.yamlauncher
 
 import android.content.Context
+import android.provider.Settings
+import java.io.FileInputStream
+import java.security.MessageDigest
 
 object SettingsStore {
     private const val FILE = "launcher_ui"
+    private const val LADAPTER_PKG = "com.adayo.localadapter.service"
+    private const val LMOD_SHA256 = "B4CD4B7A2AE3D02F70F74CFFE64EBCFE91C989F4A368569A7C91339A07ABE345"
     private val TILE_DEFAULTS = arrayOf(
         "ru.yandex.yandexnavi",
         "com.yandex.browser",
@@ -31,6 +36,8 @@ object SettingsStore {
     private const val KEY_PERMS_SHOWN = "perms_shown"
     private const val KEY_M6_TAB = "m6_tab"
     private const val KEY_M6_WAS_PLAYING = "m6_was_playing"
+    private const val KEY_RVC_STOCK = "rvc_stock"
+    private const val KEY_CLOCK_STOCK = "clock_stock"
 
     private const val DEFAULT_NAV_PACKAGE = "ru.yandex.yandexnavi"
 
@@ -174,6 +181,56 @@ object SettingsStore {
 
     fun setM6WasPlaying(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean(KEY_M6_WAS_PLAYING, on).commit()
+    }
+
+    fun rvcStock(c: Context): Boolean = prefs(c).getBoolean(KEY_RVC_STOCK, true)
+
+    fun setRvcStock(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_RVC_STOCK, on).commit()
+    }
+
+    fun clockStock(c: Context): Boolean = prefs(c).getBoolean(KEY_CLOCK_STOCK, true)
+
+    fun setClockStock(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_CLOCK_STOCK, on).commit()
+    }
+
+    @Volatile private var lmodOk = false
+
+    fun lmodSupported(): Boolean = lmodOk
+
+    fun refreshLmodSupport(c: Context): Boolean {
+        val ok = detectLmodSupport(c)
+        lmodOk = ok
+        return ok
+    }
+
+    private fun detectLmodSupport(c: Context): Boolean = try {
+        val dir = c.packageManager.getPackageInfo(LADAPTER_PKG, 0).applicationInfo?.sourceDir
+        if (dir == null) false else {
+            val md = MessageDigest.getInstance("SHA-256")
+            FileInputStream(dir).use { input ->
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    md.update(buf, 0, n)
+                }
+            }
+            val hex = md.digest().joinToString("") { "%02X".format(it) }
+            hex == LMOD_SHA256
+        }
+    } catch (t: Throwable) {
+        false
+    }
+
+    fun applyLmod(c: Context): Boolean = try {
+        val resolver = c.contentResolver
+        Settings.System.putString(resolver, "lmod_rvc_mute", if (rvcStock(c)) "1" else "0")
+        Settings.System.putString(resolver, "lmod_clock_mute", if (clockStock(c)) "1" else "0")
+        true
+    } catch (t: Throwable) {
+        false
     }
 
     fun tileLabel(index: Int): String = TILE_LABELS.getOrElse(index) { TILE_LABELS[0] }

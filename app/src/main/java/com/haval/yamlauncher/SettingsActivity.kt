@@ -37,6 +37,7 @@ class SettingsActivity : Activity() {
     private val tasks = TaskScope()
     private var accessStateSeen = -1
     private var homeStateSeen = false
+    private var lmodStateSeen = false
     private val accessListener: () -> Unit = {
         runOnUiThread {
             val state = LauncherPerms.accessibility(this)
@@ -72,6 +73,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        lmodStateSeen = SettingsStore.refreshLmodSupport(this)
         render()
     }
 
@@ -390,6 +392,28 @@ class SettingsActivity : Activity() {
                 addRow(panel, "Голосовой помощник", "Кнопка микрофона на главном экране",
                     toggle(SettingsStore.voiceAssistant(this)) { on ->
                         SettingsStore.setVoiceAssistant(this, on)
+                        render()
+                    })
+
+                val lmodOk = SettingsStore.lmodSupported()
+                val lmodReason = "Недоступно: нужен патч LocalAdapterService"
+                addRow(panel, "Штатное поведение на R",
+                    if (lmodOk) "Звук на заднем ходе как штатно; выкл — держать звук" else lmodReason,
+                    toggle(SettingsStore.rvcStock(this), lmodOk) { on ->
+                        SettingsStore.setRvcStock(this, on)
+                        if (!SettingsStore.applyLmod(this)) {
+                            Toast.makeText(this, "Нет права изменять системные настройки", Toast.LENGTH_SHORT).show()
+                        }
+                        render()
+                    })
+
+                addRow(panel, "Штатное поведение часов на R",
+                    if (lmodOk) "Часы на заднем ходе как штатно" else lmodReason,
+                    toggle(SettingsStore.clockStock(this), lmodOk) { on ->
+                        SettingsStore.setClockStock(this, on)
+                        if (!SettingsStore.applyLmod(this)) {
+                            Toast.makeText(this, "Нет права изменять системные настройки", Toast.LENGTH_SHORT).show()
+                        }
                         render()
                     })
 
@@ -826,15 +850,20 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
-    private fun toggle(on: Boolean, onChange: (Boolean) -> Unit): View {
+    private fun toggle(on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit): View {
         val box = FrameLayout(this).apply {
-            background = ripple(
-                rounded(if (on) p.accent else withAlpha(if (p.dark) 0xFFFFFF else 0x000000, 0x1F), 99),
-                99
-            )
-            isClickable = true
-            tag = Runnable { onChange(!on) }
-            setOnClickListener { onChange(!on) }
+            if (enabled) {
+                background = ripple(
+                    rounded(if (on) p.accent else withAlpha(if (p.dark) 0xFFFFFF else 0x000000, 0x1F), 99),
+                    99
+                )
+                isClickable = true
+                tag = Runnable { onChange(!on) }
+                setOnClickListener { onChange(!on) }
+            } else {
+                background = rounded(withAlpha(if (p.dark) 0xFFFFFF else 0x000000, 0x1F), 99)
+                alpha = 0.45f
+            }
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(24))
         }
         val knob = View(this).apply {
@@ -977,7 +1006,14 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemUi()
-        if (LauncherPerms.isHome(this) != homeStateSeen) render()
+        val lmodOk = SettingsStore.refreshLmodSupport(this)
+        if (LauncherPerms.isHome(this) != homeStateSeen) {
+            lmodStateSeen = lmodOk
+            render()
+        } else if (lmodOk != lmodStateSeen) {
+            lmodStateSeen = lmodOk
+            render()
+        }
         accessStateSeen = LauncherPerms.accessibility(this)
         StockGuardService.addConnectionListener(accessListener)
         notifyStateSeen = LauncherPerms.notifications(this)
