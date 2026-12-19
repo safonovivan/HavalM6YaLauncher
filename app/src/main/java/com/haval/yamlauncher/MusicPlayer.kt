@@ -12,9 +12,11 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 class MusicPlayer(context: Context) {
@@ -31,7 +33,9 @@ class MusicPlayer(context: Context) {
         .setMediaSourceFactory(DefaultMediaSourceFactory(StreamCache.dataSourceFactory(app)))
         .setLoadControl(loadControl)
         .build()
+    private val fileSources = DefaultMediaSourceFactory(FileDataSource.Factory())
     private val urlCache = HashMap<String, String>()
+    private val localFailed: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     var token: String? = null
     var onTrack: ((YmTrack?) -> Unit)? = null
@@ -134,6 +138,13 @@ class MusicPlayer(context: Context) {
                     "error: host=" + host + " cause=" +
                         (cause?.javaClass?.simpleName ?: "-") + " " + (cause?.message ?: "").take(120)
                 )
+                if (url != null && url.startsWith("file:") && localFailed.add(track.id)) {
+                    urlCache.remove(track.id)
+                    retriedOnPlayError = null
+                    RadioLog.d("local failed, stream " + track.id)
+                    loadCurrent()
+                    return
+                }
                 if (url == null || retriedOnPlayError == track.id) return
                 retriedOnPlayError = track.id
                 urlCache.remove(track.id)
@@ -455,8 +466,10 @@ class MusicPlayer(context: Context) {
     }
 
     private fun sourceUrl(token: String?, track: YmTrack): String? {
-        Downloads.localFile(app, track.id)?.let { file ->
-            return Uri.fromFile(file).toString()
+        if (track.id !in localFailed) {
+            Downloads.localFile(app, track.id)?.let { file ->
+                return Uri.fromFile(file).toString()
+            }
         }
         return YandexMusic.streamUrl(token, track)
     }
@@ -464,7 +477,12 @@ class MusicPlayer(context: Context) {
     private fun playUrl(url: String, play: Boolean = true, position: Long = 0L) {
         pendingPlay = play
         try {
-            player.setMediaItem(MediaItem.fromUri(url))
+            val item = MediaItem.fromUri(url)
+            if (url.startsWith("file:")) {
+                player.setMediaSource(fileSources.createMediaSource(item))
+            } else {
+                player.setMediaItem(item)
+            }
             if (position > 0) player.seekTo(position)
             player.prepare()
             player.playWhenReady = play
