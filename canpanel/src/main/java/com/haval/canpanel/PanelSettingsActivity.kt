@@ -26,12 +26,31 @@ class PanelSettingsActivity : Activity() {
     private val accent = 0xFF8A93A1.toInt()
 
     private val sliderColumns = mutableListOf<LinearLayout>()
+    private var listScroll: ScrollView? = null
+    private var backSubView: TextView? = null
+    private var backSwitchView: ToggleView? = null
+    private var clockTitleView: TextView? = null
+    private var clockNoteView: TextView? = null
+    private var clockSwitchView: ToggleView? = null
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private var resumedOnce = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(bg))
+        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (resumedOnce) updateBackUi() else resumedOnce = true
+    }
+
+    private fun render() {
+        sliderColumns.clear()
+        val keepScroll = listScroll?.scrollY ?: 0
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -109,12 +128,21 @@ class PanelSettingsActivity : Activity() {
 
         PanelPrefs.ITEMS.forEachIndexed { index, item ->
             addToggleRow(panel, item, index == PanelPrefs.ITEMS.lastIndex)
+            if (item == PanelPrefs.ITEM_CLOCK) {
+                addBackRow(panel)
+                divider(panel)
+            }
         }
 
         divider(panel)
         addLogRow(panel)
 
         setContentView(root)
+        listScroll = scroll
+        if (keepScroll > 0) {
+            scroll.scrollTo(0, keepScroll)
+            scroll.post { scroll.scrollTo(0, keepScroll) }
+        }
     }
 
     private fun divider(panel: LinearLayout) {
@@ -225,6 +253,98 @@ class PanelSettingsActivity : Activity() {
         }
     }
 
+    private fun addBackRow(panel: LinearLayout) {
+        val clockOn = PanelPrefs.itemOn(this, PanelPrefs.ITEM_CLOCK)
+        val backOn = PanelPrefs.backOnClock(this) && clockOn
+        val access = accessibilityEnabled()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), 0, dp(22), 0)
+        }
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(text("Назад на часах", 24f, text, 600))
+        val sub = when {
+            !clockOn -> "Сначала включите часы"
+            !backOn -> "Тап по часам — кнопка «Назад»"
+            access -> "Служба доступности включена"
+            else -> "Включите службу доступности"
+        }
+        val subView = text(sub, 18f, if (clockOn && backOn && !access) 0xFFFFB300.toInt() else muted, 400)
+            .apply { setPadding(0, dp(4), 0, 0) }
+        backSubView = subView
+        labels.addView(subView)
+        row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val switch = toggleSwitch(backOn) { isOn ->
+            if (!PanelPrefs.itemOn(this, PanelPrefs.ITEM_CLOCK)) return@toggleSwitch
+            PanelPrefs.setBackOnClock(this, isOn)
+            refresh()
+            updateBackUi()
+            if (isOn && !accessibilityEnabled()) {
+                toast(this@PanelSettingsActivity, "Включите службу «CAN панель» в специальных возможностях")
+                openAccessibilitySettings()
+            }
+        }
+        switch.setState(backOn, clockOn)
+        backSwitchView = switch
+        row.addView(switch)
+        row.isClickable = true
+        row.background = ripple(rounded(0x00000000, 18), 18)
+        row.setOnClickListener {
+            if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_CLOCK)) switch.performClick()
+        }
+        panel.addView(row, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(68)
+        ))
+    }
+
+    private fun updateBackUi() {
+        val clockOn = PanelPrefs.itemOn(this, PanelPrefs.ITEM_CLOCK)
+        val backOn = PanelPrefs.backOnClock(this) && clockOn
+        val access = accessibilityEnabled()
+        val sub = when {
+            !clockOn -> "Сначала включите часы"
+            !backOn -> "Тап по часам — кнопка «Назад»"
+            access -> "Служба доступности включена"
+            else -> "Включите службу доступности"
+        }
+        backSubView?.text = sub
+        backSubView?.setTextColor(if (clockOn && backOn && !access) 0xFFFFB300.toInt() else muted)
+        backSwitchView?.setState(backOn, clockOn)
+        clockTitleView?.setTextColor(if (clockOn) text else muted)
+        clockSwitchView?.setState(clockOn, !backOn)
+        clockNoteView?.text = "нужны для «Назад»"
+        clockNoteView?.visibility = if (backOn) View.VISIBLE else View.GONE
+    }
+
+    private fun rowLocked(item: String): Boolean = when (item) {
+        PanelPrefs.ITEM_CLOCK -> PanelPrefs.backOnClock(this)
+        PanelPrefs.ITEM_ATP -> PanelPrefs.manual(this)
+        else -> false
+    }
+
+    private fun accessibilityEnabled(): Boolean = try {
+        val raw = android.provider.Settings.Secure.getString(
+            contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: ""
+        val name = PanelAccessService::class.java.simpleName
+        raw.split(':').any { it.startsWith(packageName) && it.endsWith(name) }
+    } catch (t: Throwable) {
+        false
+    }
+
+    private fun openAccessibilitySettings() {
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (t: Throwable) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+            } catch (e: Throwable) {
+            }
+        }
+    }
+
     private fun addLogRow(panel: LinearLayout) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -261,30 +381,32 @@ class PanelSettingsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), 0, dp(22), 0)
         }
-        val locked = item == PanelPrefs.ITEM_ATP && PanelPrefs.manual(this)
-        val on = PanelPrefs.itemOn(this, item) && !locked
+        val backLocked = item == PanelPrefs.ITEM_CLOCK && PanelPrefs.backOnClock(this)
+        val locked = rowLocked(item)
+        val on = if (backLocked) true else PanelPrefs.itemOn(this, item) && !locked
         val tv = text(PanelPrefs.itemLabel(item), 24f, if (on) text else muted, 600)
         row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (locked) {
-            val note = text("н/д для МКПП", 18f, muted, 500)
-            note.setPadding(0, 0, dp(14), 0)
-            row.addView(note)
-        }
-        val switch = toggleSwitch(on) { isOn ->
+        val note = text(if (backLocked) "нужны для «Назад»" else "н/д для МКПП", 18f, muted, 500)
+        note.setPadding(0, 0, dp(14), 0)
+        note.visibility = if (locked) View.VISIBLE else View.GONE
+        row.addView(note)
+        val switch = ToggleView(on) { isOn ->
             PanelPrefs.setItem(this, item, isOn)
             tv.setTextColor(if (isOn) text else muted)
             refresh()
+            if (item == PanelPrefs.ITEM_CLOCK) updateBackUi()
         }
-        if (locked) {
-            switch.isClickable = false
-            switch.isEnabled = false
-            switch.alpha = 0.35f
+        switch.setState(on, !locked)
+        if (item == PanelPrefs.ITEM_CLOCK) {
+            clockTitleView = tv
+            clockNoteView = note
+            clockSwitchView = switch
         }
         row.addView(switch)
         row.isClickable = true
         row.background = ripple(rounded(0x00000000, 18), 18)
         row.setOnClickListener {
-            if (!locked) switch.performClick()
+            if (!rowLocked(item)) switch.performClick()
         }
         panel.addView(row, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(68)
@@ -292,31 +414,50 @@ class PanelSettingsActivity : Activity() {
         if (!last) divider(panel)
     }
 
-    private fun toggleSwitch(initial: Boolean, onChange: (Boolean) -> Unit): View {
-        var on = initial
-        val box = LinearLayout(this).apply {
+    private inner class ToggleView(initial: Boolean, private val onChange: (Boolean) -> Unit) :
+        LinearLayout(this@PanelSettingsActivity) {
+        private var on = initial
+        private val knob = View(this@PanelSettingsActivity)
+
+        init {
+            orientation = HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(26))
+            knob.background = ovalDrawable(knobColor(on))
+            addView(knob)
+            place()
             background = ripple(rounded(if (on) accent else 0x1FFFFFFF, 99), 99)
             isClickable = true
-            layoutParams = LinearLayout.LayoutParams(dp(46), dp(26))
+            setOnClickListener {
+                if (!isEnabled) return@setOnClickListener
+                setVisual(!on)
+                onChange(on)
+            }
         }
-        val knob = View(this).apply { background = ovalDrawable(knobColor(on)) }
-        fun place() {
+
+        private fun place() {
             knob.layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
                 marginStart = if (on) dp(23) else dp(3)
                 topMargin = dp(3)
             }
         }
-        place()
-        box.addView(knob)
-        box.setOnClickListener {
-            on = !on
-            box.background = ripple(rounded(if (on) accent else 0x1FFFFFFF, 99), 99)
+
+        private fun setVisual(value: Boolean) {
+            on = value
+            background = ripple(rounded(if (on) accent else 0x1FFFFFFF, 99), 99)
             knob.background = ovalDrawable(knobColor(on))
             place()
-            onChange(on)
         }
-        return box
+
+        fun setState(value: Boolean, enabled: Boolean) {
+            setVisual(value)
+            isClickable = enabled
+            isEnabled = enabled
+            alpha = if (enabled) 1f else 0.35f
+        }
     }
+
+    private fun toggleSwitch(initial: Boolean, onChange: (Boolean) -> Unit): ToggleView =
+        ToggleView(initial, onChange)
 
     private fun knobColor(on: Boolean): Int = if (on) 0xFF0B0D11.toInt() else 0xFFB9BEC7.toInt()
 

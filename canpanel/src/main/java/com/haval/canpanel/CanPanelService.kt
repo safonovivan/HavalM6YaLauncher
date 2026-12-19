@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -136,6 +137,7 @@ class CanPanelService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         startForeground(NOTIF_ID, buildNotification())
         PanelLog.d("service start")
+        PanelAccessService.rebindIfNeeded(this)
         registerReceiver(
             dataReceiver,
             IntentFilter().apply {
@@ -229,16 +231,21 @@ class CanPanelService : Service() {
     private fun activeItems(): List<String> = listOf(
         PanelPrefs.ITEM_CLOCK, PanelPrefs.ITEM_GEAR, PanelPrefs.ITEM_SPEED, PanelPrefs.ITEM_COOLANT,
         PanelPrefs.ITEM_ATP, PanelPrefs.ITEM_OUTSIDE, PanelPrefs.ITEM_VOLT
-    ).filter { PanelPrefs.itemOn(this, it) && !(it == PanelPrefs.ITEM_ATP && PanelPrefs.manual(this)) }
+    ).filter { itemVisible(it) }
 
-    private fun atpEnabled(): Boolean =
-        PanelPrefs.itemOn(this, PanelPrefs.ITEM_ATP) && !PanelPrefs.manual(this)
+    private fun itemVisible(item: String): Boolean = when (item) {
+        PanelPrefs.ITEM_CLOCK -> PanelPrefs.clockOn(this)
+        PanelPrefs.ITEM_ATP -> PanelPrefs.itemOn(this, item) && !PanelPrefs.manual(this)
+        else -> PanelPrefs.itemOn(this, item)
+    }
+
+    private fun atpEnabled(): Boolean = itemVisible(PanelPrefs.ITEM_ATP)
 
     private fun panelWidthFor(): Int {
         val screenWidth = resources.displayMetrics.widthPixels
         if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_TRACK)) return screenWidth
         var w = dp(48)
-        if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_CLOCK)) w += dp(110)
+        if (PanelPrefs.clockOn(this)) w += clockWidth()
         if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_GEAR)) w += dp(56)
         if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_SPEED)) w += dp(150)
         if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_COOLANT)) w += dp(180)
@@ -319,7 +326,7 @@ class CanPanelService : Service() {
         panel.removeAllViews()
 
         tvClock = null
-        if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_CLOCK)) {
+        if (PanelPrefs.clockOn(this)) {
             tvClock = metric(30f, 0xFFF3F5F8.toInt()).apply { gravity = Gravity.CENTER }
         }
         tvSpeed = metric(36f, 0xFFF3F5F8.toInt())
@@ -348,7 +355,7 @@ class CanPanelService : Service() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            cell.addView(view, LinearLayout.LayoutParams(
+            cell.addView(view, view.layoutParams ?: LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
             panel.addView(cell, LinearLayout.LayoutParams(
@@ -358,8 +365,8 @@ class CanPanelService : Service() {
             ))
         }
 
-        if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_CLOCK)) {
-            tvClock?.let { addBlock(it, 1f, dp(110)) }
+        if (PanelPrefs.clockOn(this)) {
+            tvClock?.let { addBlock(clockView(it), 1f, clockWidth()) }
         }
         if (PanelPrefs.itemOn(this, PanelPrefs.ITEM_GEAR)) {
             addBlock(tvGear, 1f, dp(56))
@@ -385,6 +392,45 @@ class CanPanelService : Service() {
         if (tvClock != null) {
             updateClock()
             handler.postDelayed(clockTask, MINUTE_MS - System.currentTimeMillis() % MINUTE_MS)
+        }
+    }
+
+    private fun clockWidth(): Int = dp(if (PanelPrefs.backOnClock(this)) 150 else 110)
+
+    private fun clockView(time: TextView): View {
+        if (!PanelPrefs.backOnClock(this)) return time
+        val arrow = TextView(this).apply {
+            text = "<<"
+            setTextColor(0xFFF3F5F8.toInt())
+            textSize = 34f
+            typeface = Fonts.of(this@CanPanelService, 700)
+            gravity = Gravity.CENTER
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            setOnClickListener { onClockBack() }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            addView(arrow, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(8) })
+            addView(time, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+    }
+
+    private fun onClockBack() {
+        if (PanelAccessService.back()) return
+        Toast.makeText(this, "Включите службу доступности «CAN панель»", Toast.LENGTH_SHORT).show()
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+            ))
+        } catch (_: Exception) {
         }
     }
 

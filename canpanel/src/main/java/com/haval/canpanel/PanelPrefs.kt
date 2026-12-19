@@ -62,8 +62,20 @@ object PanelPrefs {
     fun itemOn(c: Context, item: String): Boolean = prefs(c).getBoolean("item_$item", true)
 
     fun setItem(c: Context, item: String, on: Boolean) {
-        prefs(c).edit().putBoolean("item_$item", on).commit()
+        val edit = prefs(c).edit().putBoolean("item_$item", on)
+        if (item == ITEM_CLOCK && !on) edit.putBoolean("back_on_clock", false)
+        edit.commit()
     }
+
+    fun backOnClock(c: Context): Boolean = prefs(c).getBoolean("back_on_clock", false)
+
+    fun setBackOnClock(c: Context, on: Boolean) {
+        val edit = prefs(c).edit().putBoolean("back_on_clock", on)
+        if (on) edit.putBoolean("item_$ITEM_CLOCK", true)
+        edit.commit()
+    }
+
+    fun clockOn(c: Context): Boolean = backOnClock(c) || itemOn(c, ITEM_CLOCK)
 
     fun logging(c: Context): Boolean = prefs(c).getBoolean("logging", true)
 

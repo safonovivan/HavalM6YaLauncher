@@ -19,8 +19,8 @@ android {
         applicationId = "com.haval.canpanel"
         minSdk = 28
         targetSdk = 28
-        versionName = rootProject.findProperty("app.versionName")?.toString() ?: "1.0.0"
-        versionCode = rootProject.findProperty("app.versionCode")?.toString()?.toInt() ?: 1
+        versionName = rootProject.findProperty("canpanel.versionName")?.toString() ?: "1.0.0"
+        versionCode = rootProject.findProperty("canpanel.versionCode")?.toString()?.toInt() ?: 1
 
         resourceConfigurations += "ru"
     }
