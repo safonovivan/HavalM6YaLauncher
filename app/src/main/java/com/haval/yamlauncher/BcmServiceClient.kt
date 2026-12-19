@@ -72,6 +72,7 @@ class BcmServiceClient(
                         "VCU_VehSpd" -> { if (signalValue >= 0) state = state.copy(speed = signalValue) }
                         "BCM_Coolant_R" -> { if (signalValue > 0 && signalValue <= 120) state = state.copy(engineTemp = signalValue) }
                         "BCM_TRANS_OIL_TEMP_R" -> { if (signalValue > -40 && signalValue < 150) state = state.copy(transTemp = signalValue) }
+                        "BCM_Ext_Temp_R" -> { if (signalValue > -40 && signalValue < 50) state = state.copy(ambientTemp = signalValue) }
                         "BCM_SystemPower_R" -> { if (signalValue in 0..3) state = state.copy(powerState = signalValue) }
                         "BCM_VCU_GearSts_R" -> {
                             val g = when (signalValue) {
@@ -135,7 +136,7 @@ class BcmServiceClient(
             if (value != 0) "открыта" else "закрыта"
         "BCM_RearLidSts" -> if (value != 0) "открыт" else "закрыт"
         "VCU_VehSpd" -> value.toString() + " км/ч"
-        "BCM_Coolant_R", "BCM_Trans_Oil_Temp_R" -> value.toString() + " °C"
+        "BCM_Coolant_R", "BCM_Trans_Oil_Temp_R", "BCM_Ext_Temp_R" -> value.toString() + " °C"
         "BCM_SystemPower_R" -> when (value) {
             0 -> "OFF"; 1 -> "ACC"; 2 -> "IGN"; 3 -> "RUN"; else -> "?"
         }

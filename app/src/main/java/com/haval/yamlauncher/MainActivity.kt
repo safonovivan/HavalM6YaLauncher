@@ -58,7 +58,6 @@ class MainActivity : Activity() {
 
     private var likeIcon: ImageView? = null
     private var coverImage: ImageView? = null
-    private var coverNote: ImageView? = null
     private var coverBox: View? = null
     private var trackTitle: TextView? = null
     private var trackSubtitle: TextView? = null
@@ -438,7 +437,6 @@ class MainActivity : Activity() {
         trackTitle = view.title
         trackSubtitle = view.subtitle
         coverImage = view.coverImage
-        coverNote = view.coverNote
         coverBox = view.coverBox
         return built
     }
@@ -481,8 +479,7 @@ class MainActivity : Activity() {
         if (url.isNullOrBlank()) {
             coverImage?.tag = null
             coverImage?.setImageDrawable(null)
-            coverImage?.visibility = View.GONE
-            coverNote?.visibility = View.VISIBLE
+            forceCoverRedraw()
             return
         }
         val request = url
@@ -492,22 +489,26 @@ class MainActivity : Activity() {
             if (target?.tag != request) return@load
             if (bitmap == null) {
                 target.setImageDrawable(null)
-                target.visibility = View.GONE
-                coverNote?.visibility = View.VISIBLE
+                forceCoverRedraw()
                 return@load
             }
             target.setImageBitmap(bitmap)
-            target.visibility = View.VISIBLE
-            coverNote?.visibility = View.GONE
             forceCoverRedraw()
         }
     }
 
     private fun forceCoverRedraw() {
-        coverImage?.invalidate()
+        coverImage?.let {
+            it.requestLayout()
+            it.invalidate()
+        }
         coverBox?.let {
             it.requestLayout()
             it.invalidate()
+        }
+        coverBox?.post {
+            coverImage?.invalidate()
+            coverBox?.invalidate()
         }
     }
 

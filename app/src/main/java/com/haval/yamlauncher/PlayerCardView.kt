@@ -196,7 +196,6 @@ class PlayerCardView(
         cover.addView(note, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))
         val img = ImageView(activity).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            visibility = View.GONE
         }
         coverImage = img
         cover.addView(img, FrameLayout.LayoutParams(
