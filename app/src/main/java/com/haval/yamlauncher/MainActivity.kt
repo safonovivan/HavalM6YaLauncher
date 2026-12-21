@@ -150,7 +150,7 @@ class MainActivity : Activity() {
         pc.restorePlayback()
         pc.updateMediaSession()
         pc.logSessionState("start")
-        LauncherPerms.rebindAccessibility(this)
+        LauncherPerms.ensureAccessibility(this)
         maybeShowPermissions()
     }
 

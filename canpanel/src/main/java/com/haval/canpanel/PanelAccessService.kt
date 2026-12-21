@@ -1,6 +1,7 @@
 package com.haval.canpanel
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
@@ -17,34 +18,22 @@ class PanelAccessService : AccessibilityService() {
             false
         }
 
-        fun isDeclared(context: Context): Boolean = try {
-            val value = Settings.Secure.getString(
-                context.contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            ) ?: ""
-            val name = PanelAccessService::class.java.simpleName
-            value.split(':').any { it.startsWith(context.packageName) && it.endsWith(name) }
-        } catch (t: Throwable) {
-            false
-        }
-
-        fun rebindIfNeeded(context: Context): Boolean {
+        fun ensureAccessibility(context: Context): Boolean {
             if (instance != null) return false
-            if (!isDeclared(context)) return false
+            if (!PanelPrefs.backOnClock(context)) return false
             return try {
                 val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
                 val raw = Settings.Secure.getString(context.contentResolver, key) ?: ""
-                val name = PanelAccessService::class.java.simpleName
                 val entries = raw.split(':').filter { it.isNotBlank() }
-                val ours = entries.filter { it.startsWith(context.packageName) && it.endsWith(name) }
-                if (ours.isEmpty()) return false
-                val others = entries.filterNot { it in ours }
-                Settings.Secure.putString(context.contentResolver, key, others.joinToString(":"))
-                Settings.Secure.putString(context.contentResolver, key, (others + ours).joinToString(":"))
-                PanelLog.d("accessibility rebound requested")
+                val name = PanelAccessService::class.java.simpleName
+                if (entries.any { it.startsWith(context.packageName) && it.endsWith(name) }) return false
+                val component = ComponentName(context.packageName, PanelAccessService::class.java.name)
+                    .flattenToShortString()
+                Settings.Secure.putString(context.contentResolver, key, (entries + component).joinToString(":"))
+                PanelLog.d("accessibility restored")
                 true
             } catch (t: Throwable) {
-                PanelLog.d("accessibility rebound failed " + t.javaClass.simpleName + " " + t.message)
+                PanelLog.d("accessibility restore failed " + t.javaClass.simpleName + " " + t.message)
                 false
             }
         }

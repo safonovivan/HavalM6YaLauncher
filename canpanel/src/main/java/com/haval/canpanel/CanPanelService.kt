@@ -137,7 +137,7 @@ class CanPanelService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         startForeground(NOTIF_ID, buildNotification())
         PanelLog.d("service start")
-        PanelAccessService.rebindIfNeeded(this)
+        PanelAccessService.ensureAccessibility(this)
         registerReceiver(
             dataReceiver,
             IntentFilter().apply {

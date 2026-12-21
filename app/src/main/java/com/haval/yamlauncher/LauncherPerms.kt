@@ -1,5 +1,6 @@
 package com.haval.yamlauncher
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -76,22 +77,20 @@ object LauncherPerms {
         else -> "Выключен"
     }
 
-    fun rebindAccessibility(context: Context): Boolean {
-        if (accessibility(context) != ACCESS_DECLARED) return false
+    fun ensureAccessibility(context: Context): Boolean {
         return try {
             val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             val raw = Settings.Secure.getString(context.contentResolver, key) ?: ""
-            val name = StockGuardService::class.java.simpleName
             val entries = raw.split(':').filter { it.isNotBlank() }
-            val ours = entries.filter { it.startsWith(context.packageName) && it.endsWith(name) }
-            if (ours.isEmpty()) return false
-            val others = entries.filterNot { it in ours }
-            Settings.Secure.putString(context.contentResolver, key, others.joinToString(":"))
-            Settings.Secure.putString(context.contentResolver, key, (others + ours).joinToString(":"))
-            RadioLog.d("perms: accessibility rebound requested")
+            val name = StockGuardService::class.java.simpleName
+            if (entries.any { it.startsWith(context.packageName) && it.endsWith(name) }) return false
+            val component = ComponentName(context.packageName, StockGuardService::class.java.name)
+                .flattenToShortString()
+            Settings.Secure.putString(context.contentResolver, key, (entries + component).joinToString(":"))
+            RadioLog.d("perms: accessibility restored")
             true
         } catch (t: Throwable) {
-            RadioLog.d("perms: rebound failed " + t.javaClass.simpleName + " " + t.message)
+            RadioLog.d("perms: restore failed " + t.javaClass.simpleName + " " + t.message)
             false
         }
     }
