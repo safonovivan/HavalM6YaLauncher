@@ -11,6 +11,7 @@ public final class McuVoltage {
     private static volatile double voltage = Double.NaN;
     public static volatile Runnable onPush;
     private static volatile long at;
+    private static volatile int lastLoggedRaw = Integer.MIN_VALUE;
     private static boolean started;
 
     public static final class Listener {
@@ -25,8 +26,12 @@ public final class McuVoltage {
                         Runnable push = onPush;
                         if (push != null) push.run();
                         at = SystemClock.elapsedRealtime();
-                        CanLog.INSTANCE.d("mcu push 83 05 " + Integer.toHexString(raw) + " -> " + String.format(java.util.Locale.US, "%.1f", v) + "V");
-                    } else {
+                        if (raw != lastLoggedRaw) {
+                            lastLoggedRaw = raw;
+                            CanLog.INSTANCE.d("mcu push 83 05 " + Integer.toHexString(raw) + " -> " + String.format(java.util.Locale.US, "%.1f", v) + "V");
+                        }
+                    } else if (raw != lastLoggedRaw) {
+                        lastLoggedRaw = raw;
                         CanLog.INSTANCE.d("mcu skip 83 05 " + Integer.toHexString(raw) + " (out of 6..20V)");
                     }
                 }

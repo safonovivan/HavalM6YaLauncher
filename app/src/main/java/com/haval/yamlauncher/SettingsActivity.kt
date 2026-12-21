@@ -397,22 +397,12 @@ class SettingsActivity : Activity() {
 
                 val lmodOk = SettingsStore.lmodSupported()
                 val lmodReason = "Недоступно: нужен патч LocalAdapterService"
-                addRow(panel, "Штатное поведение на R",
-                    if (lmodOk) "Звук на заднем ходе как штатно; выкл — держать звук" else lmodReason,
+                addRow(panel, "Выключать звук при движении задним ходом",
+                    if (lmodOk) "Как в штатной системе; выкл — держать звук" else lmodReason,
                     toggle(SettingsStore.rvcStock(this), lmodOk) { on ->
                         SettingsStore.setRvcStock(this, on)
                         if (!SettingsStore.applyLmod(this)) {
-                            Toast.makeText(this, "Нет права изменять системные настройки", Toast.LENGTH_SHORT).show()
-                        }
-                        render()
-                    })
-
-                addRow(panel, "Штатное поведение часов на R",
-                    if (lmodOk) "Часы на заднем ходе как штатно" else lmodReason,
-                    toggle(SettingsStore.clockStock(this), lmodOk) { on ->
-                        SettingsStore.setClockStock(this, on)
-                        if (!SettingsStore.applyLmod(this)) {
-                            Toast.makeText(this, "Нет права изменять системные настройки", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, "Не удалось сохранить настройку", Toast.LENGTH_SHORT).show()
                         }
                         render()
                     })

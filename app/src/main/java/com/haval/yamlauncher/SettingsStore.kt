@@ -1,14 +1,14 @@
 package com.haval.yamlauncher
 
 import android.content.Context
-import android.provider.Settings
+import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
 
 object SettingsStore {
     private const val FILE = "launcher_ui"
     private const val LADAPTER_PKG = "com.adayo.localadapter.service"
-    private const val LMOD_SHA256 = "B4CD4B7A2AE3D02F70F74CFFE64EBCFE91C989F4A368569A7C91339A07ABE345"
+    private const val LMOD_SHA256 = "2C2D97DDC24E5B76355781B04142C2B6E98A10E25BBB4647C6689D1426D70438"
     private val TILE_DEFAULTS = arrayOf(
         "ru.yandex.yandexnavi",
         "com.yandex.browser",
@@ -37,7 +37,6 @@ object SettingsStore {
     private const val KEY_M6_TAB = "m6_tab"
     private const val KEY_M6_WAS_PLAYING = "m6_was_playing"
     private const val KEY_RVC_STOCK = "rvc_stock"
-    private const val KEY_CLOCK_STOCK = "clock_stock"
 
     private const val DEFAULT_NAV_PACKAGE = "ru.yandex.yandexnavi"
 
@@ -189,12 +188,6 @@ object SettingsStore {
         prefs(c).edit().putBoolean(KEY_RVC_STOCK, on).commit()
     }
 
-    fun clockStock(c: Context): Boolean = prefs(c).getBoolean(KEY_CLOCK_STOCK, true)
-
-    fun setClockStock(c: Context, on: Boolean) {
-        prefs(c).edit().putBoolean(KEY_CLOCK_STOCK, on).commit()
-    }
-
     @Volatile private var lmodOk = false
 
     fun lmodSupported(): Boolean = lmodOk
@@ -224,13 +217,14 @@ object SettingsStore {
         false
     }
 
-    fun applyLmod(c: Context): Boolean = try {
-        val resolver = c.contentResolver
-        Settings.System.putString(resolver, "lmod_rvc_mute", if (rvcStock(c)) "1" else "0")
-        Settings.System.putString(resolver, "lmod_clock_mute", if (clockStock(c)) "1" else "0")
-        true
-    } catch (t: Throwable) {
-        false
+    fun applyLmod(c: Context): Boolean {
+        return try {
+            val dir = c.getExternalFilesDir(null) ?: return false
+            File(dir, "lmod_rvc_mute").writeText(if (rvcStock(c)) "1" else "0")
+            true
+        } catch (t: Throwable) {
+            false
+        }
     }
 
     fun tileLabel(index: Int): String = TILE_LABELS.getOrElse(index) { TILE_LABELS[0] }

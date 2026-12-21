@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.RemoteException
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 
 class BcmServiceClient(
     private val context: Context,
@@ -21,6 +22,8 @@ class BcmServiceClient(
     private val CLIENT_NAME = "HavalLauncher-" + java.util.UUID.randomUUID().toString()
     private var state = CarState()
     private val handler = Handler(Looper.getMainLooper())
+    private val lastPushValues = ConcurrentHashMap<String, Int>()
+    private var lastPollLog: String? = null
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -37,6 +40,8 @@ class BcmServiceClient(
                 return
             }
 
+            lastPushValues.clear()
+            lastPollLog = null
             if (subscribeToBcm()) {
                 isServiceConnected = true
                 Log.d("BCM", "Подписка на BCM оформлена УСПЕШНО")
@@ -51,6 +56,8 @@ class BcmServiceClient(
             CanLog.d("disconnected: " + name?.packageName)
             bcmService = null
             isServiceConnected = false
+            lastPushValues.clear()
+            lastPollLog = null
             handler.removeCallbacks(pollRunnable)
         }
     }
@@ -81,7 +88,10 @@ class BcmServiceClient(
                             state = state.copy(gear = g)
                         }
                     }
-                    CanLog.d("push " + signalName + "=" + signalValue + " (" + describe(signalName, signalValue) + ")")
+                    val previous = lastPushValues.put(signalName, signalValue)
+                    if (previous == null || previous != signalValue) {
+                        CanLog.d("push " + signalName + "=" + signalValue + " (" + describe(signalName, signalValue) + ")")
+                    }
                     onStateUpdate(state)
                 }
                 if (reply != null) reply.writeNoException()
@@ -115,14 +125,21 @@ class BcmServiceClient(
                     updated = true
                 }
 
-                CanLog.d(
+                val logLine =
                     "poll -> trans=" + (if (manual) "n/a" else raw(transTemp)) + " out=" + raw(outTemp) +
                         " volt=" + raw(mcuVolt) + " coolant=" + raw(coolantTemp) +
                         (if (updated) " published" else " unchanged")
-                )
+                if (logLine != lastPollLog) {
+                    CanLog.d(logLine)
+                    lastPollLog = logLine
+                }
                 if (updated) onStateUpdate(state)
             } else {
-                CanLog.d("poll skipped: not connected")
+                val logLine = "poll skipped: not connected"
+                if (logLine != lastPollLog) {
+                    CanLog.d(logLine)
+                    lastPollLog = logLine
+                }
             }
             handler.postDelayed(this, 2000)
         }
@@ -211,6 +228,8 @@ class BcmServiceClient(
             isServiceConnected = false
         }
         bcmService = null
+        lastPushValues.clear()
+        lastPollLog = null
     }
 
     private fun subscribeToBcm(): Boolean {
