@@ -9,10 +9,11 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-        RadioLog.d("updates: install status=" + status + " message=" + message)
+        val component = intent.getStringExtra(Updates.EXTRA_COMPONENT)
+        RadioLog.d("updates: " + (component ?: "?") + " install status=" + status + " message=" + message)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                Updates.onInstallPending()
+                Updates.onInstallPending(component)
                 val confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
                 if (confirmation != null) {
                     confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -23,8 +24,8 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                     }
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> Updates.onInstallFinished("Обновление установлено")
-            else -> Updates.onInstallFinished("Установка не выполнена")
+            PackageInstaller.STATUS_SUCCESS -> Updates.onInstallFinished(component, "Обновление установлено")
+            else -> Updates.onInstallFinished(component, "Установка не выполнена")
         }
     }
 }

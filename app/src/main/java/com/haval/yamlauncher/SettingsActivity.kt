@@ -554,52 +554,85 @@ class SettingsActivity : Activity() {
     }
 
     private fun addUpdatesRow(panel: LinearLayout) {
-        val cell = LinearLayout(this).apply {
+        val refreshRows = ArrayList<() -> Unit>()
+
+        val checkCell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(12), dp(24), dp(12))
         }
-
-        val header = LinearLayout(this).apply {
+        val checkHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
-        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        labels.addView(text("Версия лаунчера " + Updates.installedVersion(this), 22f, p.text, 600))
-        val status = text("", 17f, p.muted, 400).apply { setPadding(0, dp(4), 0, 0) }
-        labels.addView(status)
-        header.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-
-        val action = chip("Проверить", true) { onUpdateAction() }
-        header.addView(action)
-
-        cell.addView(header)
-
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val fill = View(this).apply { background = rounded(p.accent, 3) }
-        val rest = View(this).apply { background = rounded(p.track, 3) }
-        bar.addView(fill, LinearLayout.LayoutParams(0, dp(5), 0.001f))
-        bar.addView(rest, LinearLayout.LayoutParams(0, dp(5), 0.999f))
-        cell.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
-            topMargin = dp(10)
-        })
-
-        panel.addView(cell, LinearLayout.LayoutParams(
+        val checkLabels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        checkLabels.addView(text("Обновления", 22f, p.text, 600))
+        val checkStatus = text("", 17f, p.muted, 400).apply { setPadding(0, dp(4), 0, 0) }
+        checkLabels.addView(checkStatus)
+        checkHeader.addView(checkLabels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val checkAction = chip("Проверить", true) { onCheckAction() }
+        checkHeader.addView(checkAction)
+        checkCell.addView(checkHeader)
+        panel.addView(checkCell, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        refreshRows.add {
+            val snap = Updates.checkSnapshot()
+            checkStatus.text = snap.status
+            checkAction.isEnabled = snap.enabled
+            checkAction.alpha = if (snap.enabled) 1f else 0.5f
+        }
 
-        updatesTicker?.let { uiHandler.removeCallbacks(it) }
-        val ticker = object : Runnable {
-            override fun run() {
-                val snap = Updates.snapshot(this@SettingsActivity)
+        for (component in Updates.Component.values()) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(24), dp(12), dp(24), dp(12))
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val title = text("", 22f, p.text, 600)
+            val status = text("", 17f, p.muted, 400).apply { setPadding(0, dp(4), 0, 0) }
+            labels.addView(title)
+            labels.addView(status)
+            row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val install = chip("Установить", true) { onInstallAction(component) }
+            row.addView(install)
+            cell.addView(row)
+
+            val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val fill = View(this).apply { background = rounded(p.accent, 3) }
+            val rest = View(this).apply { background = rounded(p.track, 3) }
+            bar.addView(fill, LinearLayout.LayoutParams(0, dp(5), 0.001f))
+            bar.addView(rest, LinearLayout.LayoutParams(0, dp(5), 0.999f))
+            cell.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
+                topMargin = dp(10)
+            })
+
+            panel.addView(cell, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+
+            refreshRows.add {
+                val snap = Updates.snapshot(this@SettingsActivity, component)
+                val label = when (component) {
+                    Updates.Component.LAUNCHER ->
+                        "Версия лаунчера " + (snap.installed ?: "не установлена")
+                    Updates.Component.PANEL ->
+                        if (snap.installed != null) "Версия панели " + snap.installed else "Панель не установлена"
+                    Updates.Component.BUTTON ->
+                        if (snap.installed != null) "Версия кнопки " + snap.installed else "Кнопка не установлена"
+                }
+                title.text = label
                 status.text = snap.status
-                (action as? TextView)?.text = snap.actionLabel
-                action.isEnabled = snap.actionEnabled
-                action.alpha = if (snap.actionEnabled) 1f else 0.5f
+                install.isEnabled = snap.installEnabled
+                install.alpha = if (snap.installEnabled) 1f else 0.5f
 
                 val fraction = if (snap.total > 0) snap.done.toFloat() / snap.total else 0f
-                val safe = fraction.coerceIn(0.001f, 0.999f)
+                val safe = if (snap.downloading) fraction.coerceIn(0.001f, 0.999f) else 0.001f
                 (fill.layoutParams as? LinearLayout.LayoutParams)?.let {
                     it.weight = safe
                     fill.layoutParams = it
@@ -608,7 +641,14 @@ class SettingsActivity : Activity() {
                     it.weight = 1f - safe
                     rest.layoutParams = it
                 }
+            }
+        }
 
+        refreshRows.forEach { it() }
+        updatesTicker?.let { uiHandler.removeCallbacks(it) }
+        val ticker = object : Runnable {
+            override fun run() {
+                refreshRows.forEach { it() }
                 uiHandler.postDelayed(this, 700L)
             }
         }
@@ -616,26 +656,28 @@ class SettingsActivity : Activity() {
         uiHandler.post(ticker)
     }
 
-    private fun onUpdateAction() {
-        val snap = Updates.snapshot(this)
-        if (!snap.actionEnabled) return
-        if (snap.canUpdate) {
-            if (!packageManager.canRequestPackageInstalls()) {
-                Toast.makeText(this, "Разрешите установку приложений для лаунчера", Toast.LENGTH_LONG).show()
-                try {
-                    startActivity(
-                        Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
-                            .setData(Uri.parse("package:" + packageName))
-                    )
-                } catch (t: Throwable) {
-                    Toast.makeText(this, "Раздел настроек недоступен", Toast.LENGTH_SHORT).show()
-                }
-                return
+    private fun onCheckAction() {
+        val snap = Updates.checkSnapshot()
+        if (!snap.enabled) return
+        Updates.startCheck(this)
+    }
+
+    private fun onInstallAction(component: Updates.Component) {
+        val snap = Updates.snapshot(this, component)
+        if (!snap.installEnabled) return
+        if (!packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "Разрешите установку приложений для лаунчера", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                        .setData(Uri.parse("package:" + packageName))
+                )
+            } catch (t: Throwable) {
+                Toast.makeText(this, "Раздел настроек недоступен", Toast.LENGTH_SHORT).show()
             }
-            Updates.startUpdate(this)
-        } else {
-            Updates.startCheck(this)
+            return
         }
+        Updates.startInstall(this, component)
     }
 
     private fun setAsHome() {

@@ -15,9 +15,20 @@ import java.security.MessageDigest
 
 object Updates {
     private const val API = "https://api.github.com/repos/safonovivan/HavalM6YaLauncher/releases"
-    private const val TAG_PREFIX = "yamlauncher-"
     private const val DIR = "updates"
     private const val UA = "HavalM6YaLauncher"
+    const val EXTRA_COMPONENT = "component"
+
+    enum class Component(
+        val key: String,
+        val packageName: String,
+        val tagPrefixes: List<String>,
+        val filePrefix: String
+    ) {
+        LAUNCHER("launcher", "com.haval.yamlauncher", listOf("yamlauncher-"), "yamlauncher"),
+        PANEL("panel", "com.haval.canpanel", listOf("canpanel-"), "canpanel"),
+        BUTTON("button", "com.haval.floating", listOf("floating-", "backbutton-"), "floating")
+    }
 
     data class ReleaseInfo(
         val version: String,
@@ -26,41 +37,41 @@ object Updates {
         val digest: String?
     )
 
-    data class Snapshot(
+    data class TargetSnapshot(
+        val installed: String?,
         val status: String,
-        val actionLabel: String,
-        val actionEnabled: Boolean,
-        val canUpdate: Boolean,
+        val installEnabled: Boolean,
+        val downloading: Boolean,
+        val installing: Boolean,
         val done: Long,
         val total: Long
     )
+
+    data class CheckSnapshot(
+        val enabled: Boolean,
+        val status: String
+    )
+
+    private class TargetState {
+        @Volatile var available: ReleaseInfo? = null
+        @Volatile var status: String = ""
+        @Volatile var downloading: Boolean = false
+        @Volatile var installing: Boolean = false
+        @Volatile var activeFile: File? = null
+        @Volatile var total: Long = 0L
+    }
+
+    private val states = Component.values().associateWith { TargetState() }
 
     @Volatile
     private var checking = false
 
     @Volatile
-    private var downloading = false
+    private var checkMessage = "Проверьте наличие новых версий"
 
-    @Volatile
-    private var installing = false
+    fun byKey(key: String?): Component? = Component.values().firstOrNull { it.key == key }
 
-    @Volatile
-    private var available: ReleaseInfo? = null
-
-    @Volatile
-    private var status: String = ""
-
-    @Volatile
-    private var total: Long = 0L
-
-    @Volatile
-    private var activeFile: File? = null
-
-    fun installedVersion(context: Context): String = try {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
-    } catch (t: Throwable) {
-        "?"
-    }
+    private fun state(component: Component): TargetState = states.getValue(component)
 
     fun isNewer(remote: String, installed: String): Boolean {
         val a = parseVersion(remote) ?: return false
@@ -85,149 +96,206 @@ object Updates {
         return out
     }
 
-    fun snapshot(context: Context): Snapshot {
-        val installed = installedVersion(context)
-        val info = available
-        val canUpdate = info != null && isNewer(info.version, installed)
-        val label: String
-        val enabled: Boolean
-        when {
-            checking -> {
-                label = "Проверяю…"
-                enabled = false
-            }
+    private fun installedVersion(context: Context, component: Component): String? = try {
+        val pkg = if (component == Component.LAUNCHER) context.packageName else component.packageName
+        context.packageManager.getPackageInfo(pkg, 0).versionName ?: "?"
+    } catch (t: Throwable) {
+        null
+    }
+
+    private fun updateAvailable(installed: String?, info: ReleaseInfo?): Boolean =
+        info != null && (installed == null || isNewer(info.version, installed))
+
+    fun checkSnapshot(): CheckSnapshot {
+        val busy = Component.values().any {
+            val st = state(it)
+            st.downloading || st.installing
+        }
+        return CheckSnapshot(!checking && !busy, if (checking) "Проверяю…" else checkMessage)
+    }
+
+    fun snapshot(context: Context, component: Component): TargetSnapshot {
+        val st = state(component)
+        val installed = installedVersion(context, component)
+        val info = st.available
+        val hasUpdate = updateAvailable(installed, info)
+        val downloading = st.downloading
+        val installing = st.installing
+        val done = st.activeFile?.length() ?: 0L
+        val total = st.total
+        val status = when {
+            checking -> "Проверяю…"
             downloading -> {
-                label = "Загрузка…"
-                enabled = false
+                if (total > 0) {
+                    val pct = ((done * 100L) / total).coerceIn(0L, 100L)
+                    "Скачивание… $pct%"
+                } else {
+                    "Скачивание…"
+                }
             }
-            installing -> {
-                label = "Установка…"
-                enabled = false
-            }
-            canUpdate -> {
-                label = "Обновить"
-                enabled = true
-            }
-            else -> {
-                label = "Проверить"
-                enabled = true
-            }
+            installing -> "Ожидает подтверждения установки"
+            st.status.isNotBlank() -> st.status
+            else -> if (installed == null) "Не установлено" else "Обновления не проверялись"
         }
-        val message = when {
-            status.isNotBlank() -> status
-            canUpdate -> "Доступна версия " + info!!.version
-            else -> "Установлена " + installed
-        }
-        return Snapshot(message, label, enabled, canUpdate, activeFile?.length() ?: 0L, total)
+        return TargetSnapshot(
+            installed = installed,
+            status = status,
+            installEnabled = hasUpdate && !checking && !downloading && !installing,
+            downloading = downloading,
+            installing = installing,
+            done = if (downloading) done else 0L,
+            total = if (downloading) total else 0L
+        )
     }
 
     fun startCheck(context: Context) {
-        if (checking || downloading || installing) return
+        if (checking) return
+        if (Component.values().any {
+                val st = state(it)
+                st.downloading || st.installing
+            }) return
         val app = context.applicationContext
         checking = true
-        status = "Проверяю…"
-        available = null
-        total = 0L
+        checkMessage = "Проверяю…"
+        for (component in Component.values()) {
+            val st = state(component)
+            st.available = null
+            st.status = ""
+            st.activeFile = null
+            st.total = 0L
+        }
         Bg.pool.submit {
             try {
                 doCheck(app)
             } catch (t: Throwable) {
                 RadioLog.d("updates: check " + t.javaClass.simpleName + " " + t.message)
-                status = "Не удалось проверить обновления"
+                failCheck()
             } finally {
                 checking = false
             }
         }
     }
 
+    private fun failCheck() {
+        checkMessage = "Не удалось проверить обновления"
+        for (component in Component.values()) {
+            val st = state(component)
+            st.available = null
+            st.status = "Не удалось проверить"
+        }
+    }
+
     private fun doCheck(context: Context) {
         val body = httpGet(API)
         if (body == null) {
-            status = "Не удалось проверить обновления"
+            failCheck()
             return
         }
         val releases = try {
             JSONArray(body)
         } catch (t: Throwable) {
-            status = "Не удалось проверить обновления"
+            failCheck()
             return
         }
-        var release: JSONObject? = null
-        for (index in 0 until releases.length()) {
-            val item = releases.optJSONObject(index) ?: continue
-            if (item.optBoolean("draft") || item.optBoolean("prerelease")) continue
-            val tag = item.optString("tag_name")
-            if (!tag.startsWith(TAG_PREFIX)) continue
-            release = item
-            break
-        }
-        if (release == null) {
-            status = "Релиз не найден"
-            return
-        }
-        val version = release.optString("tag_name").removePrefix(TAG_PREFIX)
-        val assets = release.optJSONArray("assets")
-        var asset: JSONObject? = null
-        if (assets != null) {
-            for (index in 0 until assets.length()) {
-                val item = assets.optJSONObject(index) ?: continue
-                if (item.optString("name").endsWith(".apk")) {
-                    asset = item
-                    break
+        for (component in Component.values()) {
+            val st = state(component)
+            var matched: JSONObject? = null
+            var matchedVersion: String? = null
+            for (index in 0 until releases.length()) {
+                val item = releases.optJSONObject(index) ?: continue
+                if (item.optBoolean("draft") || item.optBoolean("prerelease")) continue
+                val tag = item.optString("tag_name")
+                val prefix = component.tagPrefixes.firstOrNull { tag.startsWith(it) } ?: continue
+                matched = item
+                matchedVersion = tag.removePrefix(prefix)
+                break
+            }
+            val release = matched
+            if (release == null || matchedVersion.isNullOrEmpty()) {
+                st.status = "Релиз не найден"
+                RadioLog.d("updates: " + component.key + " release not found")
+                continue
+            }
+            val assets = release.optJSONArray("assets")
+            var asset: JSONObject? = null
+            if (assets != null) {
+                for (index in 0 until assets.length()) {
+                    val item = assets.optJSONObject(index) ?: continue
+                    if (item.optString("name").endsWith(".apk")) {
+                        asset = item
+                        break
+                    }
                 }
             }
+            val url = asset?.optString("browser_download_url").orEmpty()
+            if (asset == null || url.isBlank()) {
+                st.status = "В релизе нет APK"
+                RadioLog.d("updates: " + component.key + " no apk in " + matchedVersion)
+                continue
+            }
+            val digest = asset.optString("digest").takeIf { it.isNotBlank() }
+            val info = ReleaseInfo(matchedVersion, url, asset.optLong("size"), digest)
+            st.available = info
+            val installed = installedVersion(context, component)
+            val newer = updateAvailable(installed, info)
+            st.status = when {
+                installed == null -> "Доступна версия " + matchedVersion
+                newer -> "Доступна версия " + matchedVersion
+                else -> "Обновлений нет"
+            }
+            RadioLog.d(
+                "updates: " + component.key + " latest=" + matchedVersion +
+                    " installed=" + (installed ?: "none") + " newer=" + newer
+            )
         }
-        val url = asset?.optString("browser_download_url").orEmpty()
-        if (asset == null || url.isBlank()) {
-            status = "В релизе нет APK"
-            return
-        }
-        val digest = asset.optString("digest").takeIf { it.isNotBlank() }
-        val info = ReleaseInfo(version, url, asset.optLong("size"), digest)
-        available = info
-        val installed = installedVersion(context)
-        val newer = isNewer(version, installed)
-        status = if (newer) "Доступна версия " + version else "Обновлений нет"
-        RadioLog.d("updates: latest=" + version + " installed=" + installed + " newer=" + newer)
+        checkMessage = "Проверка завершена"
     }
 
-    fun startUpdate(context: Context) {
-        if (checking || downloading || installing) return
-        val info = available ?: return
+    fun startInstall(context: Context, component: Component) {
+        if (checking) return
         val app = context.applicationContext
-        if (!isNewer(info.version, installedVersion(app))) return
-        downloading = true
-        status = "Скачивание…"
-        total = info.size
-        activeFile = null
+        val st = state(component)
+        if (st.downloading || st.installing) return
+        val info = st.available ?: return
+        val installed = installedVersion(app, component)
+        if (!updateAvailable(installed, info)) return
+        st.downloading = true
+        st.status = "Скачивание…"
+        st.total = info.size
+        st.activeFile = null
         Bg.pool.submit {
             try {
-                val file = downloadAndVerify(app, info)
+                val file = downloadAndVerify(app, component, info)
                 if (file == null) {
-                    status = "Не удалось скачать обновление"
+                    st.status = "Не удалось скачать обновление"
                     return@submit
                 }
-                downloading = false
-                installing = true
-                status = "Ожидает подтверждения установки"
-                if (!launchInstaller(app, file)) {
-                    installing = false
-                    status = "Не удалось запустить установку"
+                st.downloading = false
+                st.installing = true
+                st.status = "Ожидает подтверждения установки"
+                st.activeFile = null
+                st.total = 0L
+                if (!launchInstaller(app, component, file)) {
+                    st.installing = false
+                    st.status = "Не удалось запустить установку"
                 }
             } catch (t: Throwable) {
-                RadioLog.d("updates: update " + t.javaClass.simpleName + " " + t.message)
-                status = "Не удалось скачать обновление"
+                RadioLog.d("updates: " + component.key + " update " + t.javaClass.simpleName + " " + t.message)
+                st.downloading = false
+                st.installing = false
+                st.status = "Не удалось скачать обновление"
             } finally {
-                downloading = false
-                activeFile = null
-                total = 0L
+                st.downloading = false
+                st.activeFile = null
+                st.total = 0L
             }
         }
     }
 
-    private fun downloadAndVerify(context: Context, info: ReleaseInfo): File? {
+    private fun downloadAndVerify(context: Context, component: Component, info: ReleaseInfo): File? {
+        val st = state(component)
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
-        val target = File(dir, "yamlauncher-" + info.version + ".apk")
+        val target = File(dir, component.filePrefix + "-" + info.version + ".apk")
         if (target.exists() && target.length() == info.size && digestMatches(target, info.digest)) return target
         val temp = File(dir, target.name + ".tmp")
         temp.delete()
@@ -242,8 +310,8 @@ object Updates {
                 RadioLog.d("updates: download http " + code)
                 return null
             }
-            if (connection.contentLengthLong > 0) total = connection.contentLengthLong
-            activeFile = temp
+            if (connection.contentLengthLong > 0) st.total = connection.contentLengthLong
+            st.activeFile = temp
             connection.inputStream.use { input ->
                 temp.outputStream().use { output ->
                     input.copyTo(output)
@@ -294,7 +362,7 @@ object Updates {
         }
     }
 
-    private fun launchInstaller(context: Context, apk: File): Boolean {
+    private fun launchInstaller(context: Context, component: Component, apk: File): Boolean {
         return try {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -309,28 +377,33 @@ object Updates {
                     }
                 }
                 val intent = Intent(context, UpdateInstallReceiver::class.java)
+                    .putExtra(EXTRA_COMPONENT, component.key)
                 val pending = PendingIntent.getBroadcast(context, sessionId, intent, PendingIntent.FLAG_UPDATE_CURRENT)
                 session.commit(pending.intentSender)
             } finally {
                 session.close()
             }
-            RadioLog.d("updates: install session " + sessionId)
+            RadioLog.d("updates: " + component.key + " install session " + sessionId)
             true
         } catch (t: Throwable) {
-            RadioLog.d("updates: install failed " + t.javaClass.simpleName + " " + t.message)
+            RadioLog.d("updates: " + component.key + " install failed " + t.javaClass.simpleName + " " + t.message)
             false
         }
     }
 
-    fun onInstallPending() {
-        installing = true
-        status = "Ожидает подтверждения установки"
+    fun onInstallPending(componentKey: String?) {
+        val component = byKey(componentKey) ?: Component.LAUNCHER
+        val st = state(component)
+        st.installing = true
+        st.status = "Ожидает подтверждения установки"
     }
 
-    fun onInstallFinished(message: String) {
-        installing = false
-        status = message
-        RadioLog.d("updates: " + message)
+    fun onInstallFinished(componentKey: String?, message: String) {
+        val component = byKey(componentKey) ?: Component.LAUNCHER
+        val st = state(component)
+        st.installing = false
+        st.status = message
+        RadioLog.d("updates: " + component.key + " " + message)
     }
 
     private fun httpGet(url: String): String? {

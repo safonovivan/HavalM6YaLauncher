@@ -19,8 +19,8 @@ android {
         applicationId = "com.haval.floating"
         minSdk = 28
         targetSdk = 28
-        versionName = rootProject.findProperty("app.versionName")?.toString() ?: "1.0.0"
-        versionCode = rootProject.findProperty("app.versionCode")?.toString()?.toInt() ?: 1
+        versionName = rootProject.findProperty("floating.versionName")?.toString() ?: "1.0.0"
+        versionCode = rootProject.findProperty("floating.versionCode")?.toString()?.toInt() ?: 1
 
         resourceConfigurations += "ru"
     }
