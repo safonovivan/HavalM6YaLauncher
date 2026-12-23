@@ -407,6 +407,13 @@ class SettingsActivity : Activity() {
                         render()
                     })
 
+                addRow(panel, "Панель управления климат-контролем",
+                    if (lmodOk) "На Главном экране и экране с эфирным радио" else lmodReason,
+                    toggle(SettingsStore.climateEnabled(this), lmodOk) { on ->
+                        SettingsStore.setClimateEnabled(this, on)
+                        render()
+                    })
+
                 val logBox = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL

@@ -184,7 +184,7 @@ class PlayerCardView(
         val p = palette()
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(22), dp(14), dp(26), dp(14))
+            setPadding(dp(22), dp(14), 0, dp(14))
             background = gradient(p.card, p.cardHi, 26, p.stroke)
         }
 
@@ -220,11 +220,11 @@ class PlayerCardView(
 
         val info = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(28), dp(6), 0, dp(6))
+            setPadding(0, dp(6), 0, dp(6))
         }
 
         val titleView = text("Ничего не играет", 28f, if (p.dark) p.muted else p.text, 700).apply {
-            setPadding(0, dp(10), 0, 0)
+            setPadding(dp(28), dp(10), dp(26), 0)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
@@ -232,7 +232,7 @@ class PlayerCardView(
         info.addView(titleView)
 
         val subView = text("Выберите трек или станцию", 21f, p.muted, 500).apply {
-            setPadding(0, dp(8), 0, 0)
+            setPadding(dp(28), dp(8), dp(26), 0)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
@@ -240,6 +240,7 @@ class PlayerCardView(
         info.addView(subView)
 
         info.addView(View(activity), LinearLayout.LayoutParams(1, 0, 1f))
+        middle.setPadding(dp(28), middle.paddingTop, dp(26), middle.paddingBottom)
         info.addView(middle, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT

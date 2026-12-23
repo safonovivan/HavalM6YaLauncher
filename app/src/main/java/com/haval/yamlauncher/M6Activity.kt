@@ -34,6 +34,7 @@ class M6Activity : Activity() {
     private var scanning = false
     private var loading = false
     private var appliedVersion = -1
+    private var appliedClimate = false
 
     private var titleView: TextView? = null
     private var subView: TextView? = null
@@ -89,6 +90,7 @@ class M6Activity : Activity() {
         statusIcons?.refresh()
         other?.start()
         if (appliedVersion != M6Radio.stationsVersion) rebuildList("resume")
+        if (appliedClimate != SettingsStore.climateEnabled(this)) render()
     }
 
     override fun onPause() {
@@ -131,6 +133,7 @@ class M6Activity : Activity() {
     }
 
     private fun render() {
+        appliedClimate = SettingsStore.climateEnabled(this)
         p = palette(ThemeStore.mode(this), ThemeStore.accent(this))
         window.setBackgroundDrawable(ColorDrawable(p.bg))
         UiMode.apply(this)
@@ -185,6 +188,14 @@ class M6Activity : Activity() {
         leftLp.topMargin = dp(7)
         leftLp.bottomMargin = dp(7)
         body.addView(buildCard(), leftLp)
+
+        if (SettingsStore.climateEnabled(this)) {
+            val climateLp = LinearLayout.LayoutParams(dp(120), ViewGroup.LayoutParams.MATCH_PARENT)
+            climateLp.marginStart = dp(14)
+            climateLp.topMargin = dp(7)
+            climateLp.bottomMargin = dp(7)
+            body.addView(ClimateCard.build(this, p), climateLp)
+        }
 
         val m = dp(7)
         val tile = TilesView.tileSize()

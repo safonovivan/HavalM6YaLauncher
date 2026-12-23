@@ -37,6 +37,7 @@ object SettingsStore {
     private const val KEY_M6_TAB = "m6_tab"
     private const val KEY_M6_WAS_PLAYING = "m6_was_playing"
     private const val KEY_RVC_STOCK = "rvc_stock"
+    private const val KEY_CLIMATE_ENABLED = "climate_enabled"
 
     private const val DEFAULT_NAV_PACKAGE = "ru.yandex.yandexnavi"
 
@@ -186,6 +187,12 @@ object SettingsStore {
 
     fun setRvcStock(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean(KEY_RVC_STOCK, on).commit()
+    }
+
+    fun climateEnabled(c: Context): Boolean = prefs(c).getBoolean(KEY_CLIMATE_ENABLED, false)
+
+    fun setClimateEnabled(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_CLIMATE_ENABLED, on).commit()
     }
 
     @Volatile private var lmodOk = false

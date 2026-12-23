@@ -173,6 +173,7 @@ class MainActivity : Activity() {
         SettingsStore.railWidth(this).toString() + ":" + SettingsStore.railButton(this) + ":" + SettingsStore.railIcon(this)
 
     private var appliedRail = ""
+    private var appliedClimate = false
 
     private fun render() {
         RadioLog.d("render: source=" + pc.source + " station=" + pc.radio.currentStation()?.name + " playing=" + pc.radio.isPlaying())
@@ -183,6 +184,7 @@ class MainActivity : Activity() {
         appliedTiles = currentTileSignature()
         appliedManual = SettingsStore.manualTransmission(this)
         appliedRail = railSignature()
+        appliedClimate = SettingsStore.climateEnabled(this)
         p = palette(mode, accent)
         window.setBackgroundDrawable(ColorDrawable(p.bg))
         setContentView(buildRoot())
@@ -251,6 +253,14 @@ class MainActivity : Activity() {
         playerLp.topMargin = dp(7)
         playerLp.bottomMargin = dp(7)
         body.addView(buildPlayer(), playerLp)
+
+        if (SettingsStore.climateEnabled(this)) {
+            val climateLp = LinearLayout.LayoutParams(dp(120), ViewGroup.LayoutParams.MATCH_PARENT)
+            climateLp.marginStart = dp(14)
+            climateLp.topMargin = dp(7)
+            climateLp.bottomMargin = dp(7)
+            body.addView(ClimateCard.build(this, p), climateLp)
+        }
 
         val rightLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         rightLp.marginStart = dp(7)
@@ -685,7 +695,8 @@ class MainActivity : Activity() {
         }
         if (ThemeStore.mode(this) != appliedMode || ThemeStore.accent(this) != appliedAccent ||
             currentTileSignature() != appliedTiles || railSignature() != appliedRail ||
-            SettingsStore.manualTransmission(this) != appliedManual) {
+            SettingsStore.manualTransmission(this) != appliedManual ||
+            SettingsStore.climateEnabled(this) != appliedClimate) {
             render()
         }
         reapplyCover()
