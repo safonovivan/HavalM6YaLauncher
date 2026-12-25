@@ -38,6 +38,8 @@ object SettingsStore {
     private const val KEY_M6_WAS_PLAYING = "m6_was_playing"
     private const val KEY_RVC_STOCK = "rvc_stock"
     private const val KEY_CLIMATE_ENABLED = "climate_enabled"
+    private const val DEFAULT_RVC_STOCK = true
+    private const val DEFAULT_CLIMATE_ENABLED = false
 
     private const val DEFAULT_NAV_PACKAGE = "ru.yandex.yandexnavi"
 
@@ -183,13 +185,13 @@ object SettingsStore {
         prefs(c).edit().putBoolean(KEY_M6_WAS_PLAYING, on).commit()
     }
 
-    fun rvcStock(c: Context): Boolean = prefs(c).getBoolean(KEY_RVC_STOCK, true)
+    fun rvcStock(c: Context): Boolean = prefs(c).getBoolean(KEY_RVC_STOCK, DEFAULT_RVC_STOCK)
 
     fun setRvcStock(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean(KEY_RVC_STOCK, on).commit()
     }
 
-    fun climateEnabled(c: Context): Boolean = prefs(c).getBoolean(KEY_CLIMATE_ENABLED, false)
+    fun climateEnabled(c: Context): Boolean = prefs(c).getBoolean(KEY_CLIMATE_ENABLED, DEFAULT_CLIMATE_ENABLED)
 
     fun setClimateEnabled(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean(KEY_CLIMATE_ENABLED, on).commit()
@@ -202,7 +204,26 @@ object SettingsStore {
     fun refreshLmodSupport(c: Context): Boolean {
         val ok = detectLmodSupport(c)
         lmodOk = ok
+        if (!ok) resetLmodPrefs(c)
         return ok
+    }
+
+    private fun resetLmodPrefs(c: Context) {
+        val p = prefs(c)
+        val editor = p.edit()
+        var changed = false
+        if (p.getBoolean(KEY_RVC_STOCK, DEFAULT_RVC_STOCK) != DEFAULT_RVC_STOCK) {
+            editor.putBoolean(KEY_RVC_STOCK, DEFAULT_RVC_STOCK)
+            changed = true
+        }
+        if (p.getBoolean(KEY_CLIMATE_ENABLED, DEFAULT_CLIMATE_ENABLED) != DEFAULT_CLIMATE_ENABLED) {
+            editor.putBoolean(KEY_CLIMATE_ENABLED, DEFAULT_CLIMATE_ENABLED)
+            changed = true
+        }
+        if (changed) {
+            editor.commit()
+            applyLmod(c)
+        }
     }
 
     private fun detectLmodSupport(c: Context): Boolean = try {
