@@ -9,6 +9,10 @@ object M6StationStore {
     private const val KEY_STATIONS = "stations"
     private const val KEY_FAVORITES = "favorites"
     private const val KEY_CITY = "city"
+    private const val KEY_LIST_ORIGIN = "list_origin"
+
+    const val LIST_ALL = "all"
+    const val LIST_FAVORITES = "favorites"
 
     private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -80,6 +84,13 @@ object M6StationStore {
             prefs(c).edit().remove(KEY_FAVORITES).commit()
         } catch (t: Throwable) {
         }
+    }
+
+    fun listOrigin(c: Context): String =
+        prefs(c).getString(KEY_LIST_ORIGIN, LIST_ALL) ?: LIST_ALL
+
+    fun setListOrigin(c: Context, origin: String) {
+        prefs(c).edit().putString(KEY_LIST_ORIGIN, origin).commit()
     }
 
     fun city(c: Context): String? =

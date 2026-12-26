@@ -74,6 +74,12 @@ class M6OtherMedia(
         onChanged()
     }
 
+    fun isSelectedPlaying(): Boolean = try {
+        selected?.playbackState?.state == PlaybackState.STATE_PLAYING
+    } catch (t: Throwable) {
+        false
+    }
+
     fun toggle() {
         val c = selected ?: return
         try {
@@ -81,9 +87,37 @@ class M6OtherMedia(
                 c.transportControls.pause()
             } else {
                 c.transportControls.play()
+                PlaybackRouter.noteActive(PlaybackRouter.Source.OTHER)
             }
         } catch (t: Throwable) {
             RadioLog.d("m6 other toggle: " + t.javaClass.simpleName)
+        }
+    }
+
+    fun playSelected(): Boolean {
+        val c = selected ?: return false
+        return try {
+            c.transportControls.play()
+            PlaybackRouter.noteActive(PlaybackRouter.Source.OTHER)
+            true
+        } catch (t: Throwable) {
+            RadioLog.d("m6 other play: " + t.javaClass.simpleName)
+            false
+        }
+    }
+
+    fun pauseIfPlaying(): Boolean {
+        val c = selected ?: return false
+        return try {
+            if (c.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                c.transportControls.pause()
+                true
+            } else {
+                false
+            }
+        } catch (t: Throwable) {
+            RadioLog.d("m6 other pause: " + t.javaClass.simpleName)
+            false
         }
     }
 
@@ -130,7 +164,12 @@ class M6OtherMedia(
         val cb = object : MediaController.Callback() {
             override fun onMetadataChanged(metadata: MediaMetadata?) = onChanged()
 
-            override fun onPlaybackStateChanged(state: PlaybackState?) = onChanged()
+            override fun onPlaybackStateChanged(state: PlaybackState?) {
+                if (state?.state == PlaybackState.STATE_PLAYING) {
+                    PlaybackRouter.noteActive(PlaybackRouter.Source.OTHER)
+                }
+                onChanged()
+            }
 
             override fun onSessionDestroyed() {
                 selected = null

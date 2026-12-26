@@ -73,6 +73,7 @@ class MainActivity : Activity() {
         RadioLog.init(this)
         CanLog.init(this)
         ImageCache.init(this)
+        M6OtherHub.init(this)
         SettingsStore.refreshLmodSupport(this)
         SettingsStore.applyLmod(this)
         statusIcons = StatusIcons(this, { p }, ::toggleWifi, ::toggleBt, ::handleVoiceAssistant)
@@ -120,6 +121,7 @@ class MainActivity : Activity() {
         pc.radio.onPlayingChanged = { playing ->
             updatePlayIcon(playing)
             if (playing) {
+                PlaybackRouter.noteActive(PlaybackRouter.Source.RADIO)
                 SettingsStore.setM6WasPlaying(this@MainActivity, false)
                 M6Radio.yieldToOwn()
                 ImageCache.retryPending()
@@ -138,6 +140,7 @@ class MainActivity : Activity() {
             onPlaying = { playing ->
                 if (pc.source == 0) updatePlayIcon(playing)
                 if (playing) {
+                    PlaybackRouter.noteActive(PlaybackRouter.Source.MUSIC)
                     SettingsStore.setM6WasPlaying(this@MainActivity, false)
                     M6Radio.yieldToOwn()
                     ImageCache.retryPending()
@@ -721,26 +724,14 @@ class MainActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if ((keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) &&
-            M6Radio.desired
-        ) {
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
             if ((event?.repeatCount ?: 0) > 0) return true
             val dir = if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) 1 else -1
-            RadioLog.d("media: " + (if (dir > 0) "next" else "prev") + " radio")
-            M6Radio.step(dir)
+            RadioLog.d("media: " + (if (dir > 0) "next" else "prev"))
+            if (dir > 0) PlaybackRouter.next() else PlaybackRouter.prev()
             return true
         }
         when (keyCode) {
-            KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                RadioLog.d("media: next source=" + pc.source)
-                pc.next()
-                return true
-            }
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                RadioLog.d("media: prev source=" + pc.source)
-                pc.prev()
-                return true
-            }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> {
                 RadioLog.d("media: play_pause")
                 pc.playPause()

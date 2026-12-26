@@ -235,26 +235,38 @@ class MusicActions(
                     chooser.favoriteIds = FavoritesStore.ids(activity)
                     chooser.onFavoriteToggle = { id ->
                         val now = FavoritesStore.toggle(activity, id)
+                        syncRadioListOrigin()
                         refreshLikeIcon()
                         now
                     }
                     chooser.setItems(stations.map { ChooserItem(it.name, it.logoUrl, it.id) }) { index ->
                         chooser.dismiss()
-                        playStation(stations[index])
+                        playStation(stations[index], PlaybackStore.LIST_ALL)
                     }
                 }
             }
         }
     }
 
-    fun playStation(st: FmStation) {
+    fun playStation(st: FmStation, origin: String = PlaybackStore.LIST_ALL) {
         RadioLog.d("playStation: " + st.id + " " + st.name + " " + st.streamUrl)
         pc.source = 1
+        pc.radioListOrigin = if (origin == PlaybackStore.LIST_FAVORITES) PlaybackStore.LIST_FAVORITES else PlaybackStore.LIST_ALL
         pc.music.pause()
         pc.radio.play(st)
         render()
         applyStationView(st)
         pc.savePlaybackState()
+    }
+
+    private fun syncRadioListOrigin() {
+        if (pc.radioListOrigin != PlaybackStore.LIST_FAVORITES) return
+        val favorites = FavoritesStore.ids(activity)
+        val current = pc.radio.currentStation()
+        if (favorites.isEmpty() || current == null || current.id !in favorites) {
+            pc.radioListOrigin = PlaybackStore.LIST_ALL
+            pc.savePlaybackState()
+        }
     }
 
     fun showFavorites() {
@@ -270,12 +282,13 @@ class MusicActions(
                     chooser.favoriteIds = FavoritesStore.ids(app)
                     chooser.onFavoriteToggle = { id ->
                         val now = FavoritesStore.toggle(app, id)
+                        syncRadioListOrigin()
                         refreshLikeIcon()
                         now
                     }
                     chooser.setItems(stations.map { ChooserItem(it.name, it.logoUrl, it.id) }) { index ->
                         chooser.dismiss()
-                        playStation(stations[index])
+                        playStation(stations[index], PlaybackStore.LIST_FAVORITES)
                     }
                 }
             }
@@ -291,7 +304,12 @@ class MusicActions(
                 return@launch
             }
             val station = list.random()
-            activity.runOnUiThread { playStation(station) }
+            activity.runOnUiThread {
+                playStation(
+                    station,
+                    if (favoritesOnly) PlaybackStore.LIST_FAVORITES else PlaybackStore.LIST_ALL
+                )
+            }
         }
     }
 
@@ -314,6 +332,7 @@ class MusicActions(
         if (pc.source == 1) {
             val station = pc.radio.currentStation() ?: return
             FavoritesStore.toggle(activity, station.id)
+            syncRadioListOrigin()
             refreshLikeIcon()
         } else {
             toggleTrackLike()
@@ -326,10 +345,32 @@ class MusicActions(
         tasks.launch {
             val stations = FmPlayApi.stations()
             if (stations.isEmpty()) return@launch
-            val index = stations.indexOfFirst { it.id == current.id }
-            if (index < 0) return@launch
-            val next = stations[(index + delta + stations.size) % stations.size]
-            activity.runOnUiThread { playStation(next) }
+            val favoritesIds = FavoritesStore.ids(activity)
+            val favorites = stations.filter { it.id in favoritesIds }
+            val useFavorites = pc.radioListOrigin == PlaybackStore.LIST_FAVORITES &&
+                favorites.isNotEmpty() &&
+                favorites.any { it.id == current.id }
+            val list = if (useFavorites) favorites else stations
+            val nextOrigin = if (useFavorites) PlaybackStore.LIST_FAVORITES else PlaybackStore.LIST_ALL
+            if (list.size <= 1) {
+                if (pc.radioListOrigin != nextOrigin) {
+                    activity.runOnUiThread {
+                        pc.radioListOrigin = nextOrigin
+                        pc.savePlaybackState()
+                    }
+                }
+                return@launch
+            }
+            val index = list.indexOfFirst { it.id == current.id }
+            if (index < 0) {
+                activity.runOnUiThread {
+                    pc.radioListOrigin = nextOrigin
+                    pc.savePlaybackState()
+                }
+                return@launch
+            }
+            val next = list[(index + delta + list.size) % list.size]
+            activity.runOnUiThread { playStation(next, nextOrigin) }
         }
     }
 }

@@ -8,6 +8,9 @@ import java.io.File
 object PlaybackStore {
     private const val FILE = "playback.json"
 
+    const val LIST_ALL = "all"
+    const val LIST_FAVORITES = "favorites"
+
     data class RadioState(val id: String, val name: String, val logoUrl: String, val streamUrl: String)
 
     data class MusicState(
@@ -17,7 +20,7 @@ object PlaybackStore {
         val positionMs: Long
     )
 
-    data class State(val source: Int, val radio: RadioState?, val music: MusicState?)
+    data class State(val source: Int, val radio: RadioState?, val music: MusicState?, val radioList: String = LIST_ALL)
 
     fun load(context: Context): State? = try {
         val file = File(context.filesDir, FILE)
@@ -64,7 +67,8 @@ object PlaybackStore {
             if (radio == null && (music == null || music.tracks.isEmpty())) {
                 null
             } else {
-                State(root.optInt("source", 0), radio, music)
+                val list = root.optString("radio_list", LIST_ALL)
+                State(root.optInt("source", 0), radio, music, if (list == LIST_FAVORITES) LIST_FAVORITES else LIST_ALL)
             }
         }
     } catch (t: Throwable) {
@@ -75,6 +79,7 @@ object PlaybackStore {
         try {
             val root = JSONObject()
             root.put("source", state.source)
+            root.put("radio_list", state.radioList)
 
             state.radio?.let { radio ->
                 root.put("radio", JSONObject().apply {

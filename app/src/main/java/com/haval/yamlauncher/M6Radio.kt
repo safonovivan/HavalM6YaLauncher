@@ -69,15 +69,24 @@ object M6Radio {
         appContext?.let { SettingsStore.setM6WasPlaying(it, playing) }
     }
 
+    fun isActive(): Boolean = desired || audible
+
     fun play() {
         if (desired) return
         desired = true
         transient = false
+        PlaybackRouter.noteActive(PlaybackRouter.Source.M6_RADIO)
         persistPlaying(true)
         RadioLog.d("m6 radio play")
         requestAudioFocus()
         requestTuner()
         notifyChanged()
+    }
+
+    fun pauseIfActive(): Boolean {
+        if (!isActive()) return false
+        pause()
+        return true
     }
 
     fun pause() {
@@ -128,6 +137,7 @@ object M6Radio {
         if (app != null) {
             M6StationStore.saveStations(app, emptyList())
             M6StationStore.clearFavorites(app)
+            M6StationStore.setListOrigin(app, M6StationStore.LIST_ALL)
         }
         notifyChanged()
         client?.autoSearch()
@@ -157,12 +167,28 @@ object M6Radio {
     }
 
     fun step(dir: Int) {
-        val items = stations.sortedWith(compareBy({ it.band }, { it.freqKhz }))
-        if (items.isEmpty()) {
+        val all = stations.sortedWith(compareBy({ it.band }, { it.freqKhz }))
+        if (all.isEmpty()) {
             RadioLog.d("m6 step empty dir=" + dir)
             return
         }
+        val app = appContext
+        val favoritesMode = app != null && M6StationStore.listOrigin(app) == M6StationStore.LIST_FAVORITES
         val current = station
+        var items = all
+        if (favoritesMode && app != null) {
+            val favorites = M6StationStore.favorites(app)
+            items = all.filter { favorites.contains(M6StationStore.key(it.band, it.freqKhz)) }
+            val currentInFavorites = current != null && items.any { it.band == current.band && it.freqKhz == current.freqKhz }
+            if (items.isEmpty() || !currentInFavorites) {
+                M6StationStore.setListOrigin(app, M6StationStore.LIST_ALL)
+                items = all
+            }
+        }
+        if (items.size <= 1) {
+            RadioLog.d("m6 step single dir=" + dir + " size=" + items.size)
+            return
+        }
         if (current == null) {
             val target = if (dir > 0) items.first() else items.last()
             RadioLog.d("m6 step dir=" + dir + " from=- to=" + M6StationStore.key(target.band, target.freqKhz))
@@ -189,7 +215,8 @@ object M6Radio {
         tune(target)
     }
 
-    fun tune(info: M6StationInfo) {
+    fun tune(info: M6StationInfo, origin: String? = null) {
+        origin?.let { appContext?.let { ctx -> M6StationStore.setListOrigin(ctx, it) } }
         if (!desired) play()
         client?.setBandAndFreq(info.band, info.freqKhz)
         station = info
@@ -205,6 +232,13 @@ object M6Radio {
     fun toggleFavorite(band: Int, freqKhz: Int): Boolean {
         val app = appContext ?: return false
         val now = M6StationStore.toggleFavorite(app, band, freqKhz)
+        if (M6StationStore.listOrigin(app) == M6StationStore.LIST_FAVORITES) {
+            val favorites = M6StationStore.favorites(app)
+            val cur = station
+            if (favorites.isEmpty() || cur == null || !favorites.contains(M6StationStore.key(cur.band, cur.freqKhz))) {
+                M6StationStore.setListOrigin(app, M6StationStore.LIST_ALL)
+            }
+        }
         RadioLog.d("m6 fav band=" + band + " freq=" + freqKhz + " on=" + now)
         notifyChanged()
         return now

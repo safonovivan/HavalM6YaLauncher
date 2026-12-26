@@ -21,6 +21,7 @@ class PlayerController(
     val music = MusicPlayer(context)
 
     var source = 0
+    var radioListOrigin: String = PlaybackStore.LIST_ALL
     var musicTrack: YmTrack? = null
     var waveActive = false
     var repeatMode = 0
@@ -252,6 +253,7 @@ class PlayerController(
         restoringPlayback = true
 
         source = state.source
+        radioListOrigin = state.radioList
 
         val station = state.radio?.let {
             FmStation(it.id, it.name, it.logoUrl, it.streamUrl)
@@ -303,7 +305,7 @@ class PlayerController(
         } else null
 
         if (radioState == null && musicState == null) return
-        PlaybackStore.save(context, PlaybackStore.State(source, radioState, musicState))
+        PlaybackStore.save(context, PlaybackStore.State(source, radioState, musicState, radioListOrigin))
     }
 
     fun updateMediaSession() {
@@ -324,12 +326,12 @@ class PlayerController(
                     when (event.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_NEXT -> {
                             RadioLog.d("media: session next source=" + source)
-                            next()
+                            PlaybackRouter.next()
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                             RadioLog.d("media: session prev source=" + source)
-                            prev()
+                            PlaybackRouter.prev()
                             return true
                         }
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> {

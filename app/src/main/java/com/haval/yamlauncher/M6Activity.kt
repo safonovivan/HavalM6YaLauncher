@@ -52,6 +52,7 @@ class M6Activity : Activity() {
     private var statusIcons: StatusIcons? = null
     private var carPresenter: CarPresenter? = null
     private var other: M6OtherMedia? = null
+    private val otherListener: () -> Unit = { onOtherChanged() }
     private val carListener: (CarValues) -> Unit = { values -> carPresenter?.show(values) }
     private val radioListener: () -> Unit = { onRadioChanged() }
     private val catalogListener: () -> Unit = {
@@ -74,7 +75,7 @@ class M6Activity : Activity() {
         M6RadioCatalog.addListener(catalogListener)
         statusIcons = StatusIcons(this, { p }, ::toggleWifi, ::toggleBt, ::handleVoice)
         carPresenter = CarPresenter(this, { p }, {}, {})
-        other = M6OtherMedia(this) { onOtherChanged() }
+        other = M6OtherHub.init(this)
         statusIcons?.register()
         render()
         M6Radio.addListener(radioListener)
@@ -88,7 +89,8 @@ class M6Activity : Activity() {
         CarStateHub.values?.let { carPresenter?.show(it) }
         carPresenter?.applyVisibility()
         statusIcons?.refresh()
-        other?.start()
+        M6OtherHub.addListener(otherListener)
+        other?.refresh()
         if (appliedVersion != M6Radio.stationsVersion) rebuildList("resume")
         if (appliedClimate != SettingsStore.climateEnabled(this)) render()
     }
@@ -96,7 +98,7 @@ class M6Activity : Activity() {
     override fun onPause() {
         super.onPause()
         CarStateHub.removeListener(carListener)
-        other?.stop()
+        M6OtherHub.removeListener(otherListener)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -108,13 +110,8 @@ class M6Activity : Activity() {
         if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
             if ((event?.repeatCount ?: 0) > 0) return true
             val dir = if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) 1 else -1
-            if (tab == 1 || M6Radio.desired) {
-                RadioLog.d("media: " + (if (dir > 0) "next" else "prev") + " radio")
-                M6Radio.step(dir)
-            } else {
-                RadioLog.d("media: " + (if (dir > 0) "next" else "prev") + " other")
-                if (dir > 0) other?.next() else other?.prev()
-            }
+            RadioLog.d("media: " + (if (dir > 0) "next" else "prev"))
+            if (dir > 0) PlaybackRouter.next() else PlaybackRouter.prev()
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -124,7 +121,7 @@ class M6Activity : Activity() {
         RadioLog.d("m6 act destroy id=" + System.identityHashCode(this))
         M6Radio.removeListener(radioListener)
         M6RadioCatalog.removeListener(catalogListener)
-        other?.stop()
+        M6OtherHub.removeListener(otherListener)
         other = null
         statusIcons?.unregister()
         statusIcons = null
@@ -358,7 +355,7 @@ class M6Activity : Activity() {
             }, LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginStart = dp(18) })
 
             val playButton = view.circleButton(R.drawable.ic_play, 80, 48, p.accent, p.onAccent) {
-                other?.toggle()
+                toggleOther()
             }
             findPlayView(playButton)
             row.addView(playButton, LinearLayout.LayoutParams(dp(80), dp(80)).apply {
@@ -507,7 +504,7 @@ class M6Activity : Activity() {
                 RadioLog.d("m6 fav pick key=" + key + " found=" + (picked != null) + " stations=" + M6Radio.stations.size)
                 chooser.dismiss()
                 RadioLog.d("m6 fav dismiss")
-                if (picked != null) tune(picked)
+                if (picked != null) tune(picked, M6StationStore.LIST_FAVORITES)
             }
         }
     }
@@ -884,9 +881,19 @@ class M6Activity : Activity() {
         }
     }
 
+    private fun toggleOther() {
+        val media = other ?: return
+        val wasPlaying = media.isSelectedPlaying()
+        media.toggle()
+        if (!wasPlaying) M6Radio.pauseIfActive()
+    }
+
     private fun toggleRadio() {
         RadioLog.d("m6 click play desired=" + M6Radio.desired + " audible=" + M6Radio.audible)
-        if (!M6Radio.desired) PlayerHub.controller?.pauseForExternal()
+        if (!M6Radio.desired) {
+            other?.pauseIfPlaying()
+            PlayerHub.controller?.pauseForExternal()
+        }
         M6Radio.toggle()
         RadioLog.d("m6 toggle -> " + (if (M6Radio.desired) "play" else "pause"))
         updatePlayIcon()
@@ -898,13 +905,28 @@ class M6Activity : Activity() {
         tab = target
         SettingsStore.setM6Tab(this, target)
         render()
-        if (tab == 0) other?.refresh()
+        if (target == 0) {
+            other?.refresh()
+            if (other?.selectedItem() != null) {
+                M6Radio.pauseIfActive()
+                if (other?.isSelectedPlaying() != true) other?.playSelected()
+            }
+        } else if (M6Radio.station != null) {
+            other?.pauseIfPlaying()
+            if (!M6Radio.desired) {
+                PlayerHub.controller?.pauseForExternal()
+                M6Radio.play()
+            }
+        }
     }
 
-    private fun tune(info: M6StationInfo) {
+    private fun tune(info: M6StationInfo, origin: String = M6StationStore.LIST_ALL) {
         RadioLog.d("m6 tune request band=" + info.band + " freq=" + info.freqKhz + " desired=" + M6Radio.desired + " audible=" + M6Radio.audible + " stations=" + M6Radio.stations.size)
-        if (!M6Radio.desired) PlayerHub.controller?.pauseForExternal()
-        M6Radio.tune(info)
+        if (!M6Radio.desired) {
+            other?.pauseIfPlaying()
+            PlayerHub.controller?.pauseForExternal()
+        }
+        M6Radio.tune(info, origin)
         updateHeader()
         updatePlayIcon()
         RadioLog.d("m6 tune done desired=" + M6Radio.desired + " audible=" + M6Radio.audible + " stations=" + M6Radio.stations.size + " listBox=" + (listBox?.let { System.identityHashCode(it) } ?: 0))
