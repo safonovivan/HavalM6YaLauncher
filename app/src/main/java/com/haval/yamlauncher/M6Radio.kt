@@ -328,21 +328,30 @@ object M6Radio {
 
     fun refreshTunerState() {
         val c = client ?: return
-        c.getMcuMuteState { muted -> applyTunerState(muted) }
+        c.getTunerState { muted, band, freqKhz -> applyTunerState(muted, band, freqKhz) }
     }
 
-    private fun applyTunerState(muted: Boolean?) {
+    private fun applyTunerState(muted: Boolean?, band: Int, freqKhz: Int) {
         RadioLog.d(
-            "m6 radio tuner muted=" + muted + " desired=" + desired +
+            "m6 radio tuner muted=" + muted + " band=" + band + " freq=" + freqKhz + " desired=" + desired +
                 " audible=" + audible + " external=" + externalPlaying
         )
         if (muted == null) return
         if (!desired && !transient) {
+            var changed = false
+            if (freqKhz > 0) {
+                val cur = station
+                if (cur == null || cur.band != band || cur.freqKhz != freqKhz) {
+                    station = M6StationInfo(band = band, freqKhz = freqKhz, valid = 1)
+                    changed = true
+                }
+            }
             val external = !muted
             if (externalPlaying != external) {
                 externalPlaying = external
-                notifyChanged()
+                changed = true
             }
+            if (changed) notifyChanged()
             return
         }
         if (desired && !transient && muted) requestTuner()

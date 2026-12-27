@@ -131,29 +131,35 @@ class M6RadioClient(
         }
     }
 
-    fun getMcuMuteState(onResult: (Boolean?) -> Unit) {
+    fun getTunerState(onResult: (Boolean?, Int, Int) -> Unit) {
         val binder = service
         if (binder == null || executor.isShutdown) {
-            main.post { onResult(null) }
+            main.post { onResult(null, 0, 0) }
             return
         }
         executor.execute {
-            val data = Parcel.obtain()
-            val reply = Parcel.obtain()
-            var muted: Boolean? = null
-            try {
-                data.writeInterfaceToken(DESCRIPTOR)
-                if (binder.transact(59, data, reply, 0)) {
-                    reply.readException()
-                    muted = reply.readInt() != 0
-                }
-            } catch (t: Throwable) {
-                RadioLog.d("m6 radio state: " + t.javaClass.simpleName + " " + t.message)
-            } finally {
-                data.recycle()
-                reply.recycle()
-            }
-            main.post { onResult(muted) }
+            val muted = readTunerInt(binder, 59)?.let { it != 0 }
+            val band = readTunerInt(binder, 16) ?: 0
+            val freqKhz = readTunerInt(binder, 23) ?: 0
+            RadioLog.d("m6 radio state: muted=" + muted + " band=" + band + " freq=" + freqKhz)
+            main.post { onResult(muted, band, freqKhz) }
+        }
+    }
+
+    private fun readTunerInt(binder: IBinder, code: Int): Int? {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(DESCRIPTOR)
+            if (!binder.transact(code, data, reply, 0)) return null
+            reply.readException()
+            reply.readInt()
+        } catch (t: Throwable) {
+            RadioLog.d("m6 radio state " + code + ": " + t.javaClass.simpleName + " " + t.message)
+            null
+        } finally {
+            data.recycle()
+            reply.recycle()
         }
     }
 
