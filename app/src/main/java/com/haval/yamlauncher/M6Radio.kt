@@ -35,6 +35,8 @@ object M6Radio {
     private var audioFocus = false
     private var oemFocus = false
     private var transient = false
+    private var takeoverPush = false
+    private var takeoverRetryDone = false
 
     private val listeners = LinkedHashSet<() -> Unit>()
 
@@ -78,6 +80,8 @@ object M6Radio {
     fun play() {
         if (desired) {
             if (audible || transient) return
+            takeoverPush = false
+            takeoverRetryDone = false
             RadioLog.d("m6 radio play retry")
             requestAudioFocus()
             requestTuner()
@@ -87,6 +91,8 @@ object M6Radio {
         desired = true
         externalPlaying = false
         transient = false
+        takeoverPush = false
+        takeoverRetryDone = false
         PlaybackRouter.noteActive(PlaybackRouter.Source.M6_RADIO)
         persistPlaying(true)
         RadioLog.d("m6 radio play")
@@ -265,13 +271,28 @@ object M6Radio {
     }
 
     private fun onStation(info: M6StationInfo) {
-        if (samePush(lastPush, info)) return
-        lastPush = info
-        RadioLog.d("m6 station push band=" + info.band + " freq=" + info.freqKhz)
-        station = info
-        if (scanning) detectScanEnd(info)
-        notifyChanged()
-        if (desired && audible && !transient) refreshTunerState()
+        val takeover = desired && !transient && !takeoverRetryDone
+        if (takeover) takeoverPush = true
+        if (!samePush(lastPush, info)) {
+            lastPush = info
+            RadioLog.d("m6 station push band=" + info.band + " freq=" + info.freqKhz)
+            station = info
+            if (scanning) detectScanEnd(info)
+            notifyChanged()
+        }
+        if (takeover) {
+            if (audible) retryTakeover()
+        } else if (desired && audible && !transient) {
+            refreshTunerState()
+        }
+    }
+
+    private fun retryTakeover() {
+        if (takeoverRetryDone || !desired || transient) return
+        takeoverRetryDone = true
+        takeoverPush = false
+        RadioLog.d("m6 radio takeover retry")
+        requestTuner()
     }
 
     private fun samePush(a: M6StationInfo?, b: M6StationInfo): Boolean =
@@ -378,6 +399,7 @@ object M6Radio {
                 externalPlaying = false
                 client?.setMute(false)
                 audible = true
+                if (takeoverPush && !takeoverRetryDone) retryTakeover()
             } else {
                 if (granted) tuner.abandonRadioFocus()
                 oemFocus = false
@@ -395,5 +417,7 @@ object M6Radio {
         oemFocus = false
         audible = false
         externalPlaying = false
+        takeoverPush = false
+        takeoverRetryDone = false
     }
 }

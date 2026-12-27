@@ -74,6 +74,7 @@ class MainActivity : Activity() {
         CanLog.init(this)
         ImageCache.init(this)
         M6OtherHub.init(this)
+        M6Radio.init(this)
         SettingsStore.refreshLmodSupport(this)
         SettingsStore.applyLmod(this)
         statusIcons = StatusIcons(this, { p }, ::toggleWifi, ::toggleBt, ::handleVoiceAssistant)

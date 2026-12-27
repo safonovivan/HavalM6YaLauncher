@@ -53,12 +53,7 @@ class M6RadioClient(
     }
 
     private fun initService(binder: IBinder) {
-        val data = Parcel.obtain()
-        val reply = Parcel.obtain()
         try {
-            data.writeInterfaceToken(DESCRIPTOR)
-            binder.transact(1, data, reply, 0)
-            reply.readException()
             registerListener(binder)
             main.post {
                 ready = true
@@ -68,9 +63,6 @@ class M6RadioClient(
         } catch (t: Throwable) {
             RadioLog.d("m6 radio init: " + t.javaClass.simpleName + " " + t.message)
             main.post { ready = false }
-        } finally {
-            data.recycle()
-            reply.recycle()
         }
     }
 
