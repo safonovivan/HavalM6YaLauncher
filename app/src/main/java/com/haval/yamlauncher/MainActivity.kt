@@ -691,6 +691,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         launcherVisible = true
+        M6Radio.refreshTunerState()
         if (!pc.restoringPlayback) {
             PendingPlayback.take()?.let { (tracks, trackId) ->
                 musicUi.startSearchQueue(tracks, trackId)

@@ -139,6 +139,32 @@ class M6RadioClient(
         }
     }
 
+    fun getMcuMuteState(onResult: (Boolean?) -> Unit) {
+        val binder = service
+        if (binder == null || executor.isShutdown) {
+            main.post { onResult(null) }
+            return
+        }
+        executor.execute {
+            val data = Parcel.obtain()
+            val reply = Parcel.obtain()
+            var muted: Boolean? = null
+            try {
+                data.writeInterfaceToken(DESCRIPTOR)
+                if (binder.transact(59, data, reply, 0)) {
+                    reply.readException()
+                    muted = reply.readInt() != 0
+                }
+            } catch (t: Throwable) {
+                RadioLog.d("m6 radio state: " + t.javaClass.simpleName + " " + t.message)
+            } finally {
+                data.recycle()
+                reply.recycle()
+            }
+            main.post { onResult(muted) }
+        }
+    }
+
     fun setBandAndFreq(band: Int, freqKhz: Int) {
         val binder = service
         RadioLog.d("m6 radio tune band=" + band + " freq=" + freqKhz)

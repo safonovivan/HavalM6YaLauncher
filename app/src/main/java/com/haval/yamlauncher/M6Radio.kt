@@ -14,6 +14,8 @@ object M6Radio {
         private set
     var audible = false
         private set
+    var externalPlaying = false
+        private set
     var ready = false
         private set
     var station: M6StationInfo? = null
@@ -69,11 +71,21 @@ object M6Radio {
         appContext?.let { SettingsStore.setM6WasPlaying(it, playing) }
     }
 
-    fun isActive(): Boolean = desired || audible
+    fun isActive(): Boolean = desired || audible || externalPlaying
+
+    fun isPlayingNow(): Boolean = audible || externalPlaying
 
     fun play() {
-        if (desired) return
+        if (desired) {
+            if (audible || transient) return
+            RadioLog.d("m6 radio play retry")
+            requestAudioFocus()
+            requestTuner()
+            notifyChanged()
+            return
+        }
         desired = true
+        externalPlaying = false
         transient = false
         PlaybackRouter.noteActive(PlaybackRouter.Source.M6_RADIO)
         persistPlaying(true)
@@ -90,24 +102,27 @@ object M6Radio {
     }
 
     fun pause() {
-        RadioLog.d("m6 radio pause desired=" + desired + " audible=" + audible)
+        RadioLog.d("m6 radio pause desired=" + desired + " audible=" + audible + " external=" + externalPlaying)
+        val wasOurs = desired
         desired = false
         transient = false
-        persistPlaying(false)
+        externalPlaying = false
+        if (wasOurs) persistPlaying(false)
         stopAudio()
         abandonAudioFocus()
         notifyChanged()
     }
 
     fun toggle() {
-        if (desired) pause() else play()
+        if (audible || externalPlaying || (desired && transient)) pause() else play()
     }
 
     fun yieldToOwn() {
-        if (!desired && !audible) return
-        RadioLog.d("m6 radio yieldToOwn desired=" + desired + " audible=" + audible)
+        if (!desired && !audible && !externalPlaying) return
+        RadioLog.d("m6 radio yieldToOwn desired=" + desired + " audible=" + audible + " external=" + externalPlaying)
         desired = false
         transient = false
+        externalPlaying = false
         stopAudio()
         abandonAudioFocus()
         notifyChanged()
@@ -217,7 +232,7 @@ object M6Radio {
 
     fun tune(info: M6StationInfo, origin: String? = null) {
         origin?.let { appContext?.let { ctx -> M6StationStore.setListOrigin(ctx, it) } }
-        if (!desired) play()
+        play()
         client?.setBandAndFreq(info.band, info.freqKhz)
         station = info
         notifyChanged()
@@ -256,6 +271,7 @@ object M6Radio {
         station = info
         if (scanning) detectScanEnd(info)
         notifyChanged()
+        if (desired && audible && !transient) refreshTunerState()
     }
 
     private fun samePush(a: M6StationInfo?, b: M6StationInfo): Boolean =
@@ -284,9 +300,31 @@ object M6Radio {
 
     private fun onReady() {
         ready = true
-        client?.setMute(!audible)
         RadioLog.d("m6 radio ready")
+        if (desired && !transient) requestTuner() else refreshTunerState()
         notifyChanged()
+    }
+
+    fun refreshTunerState() {
+        val c = client ?: return
+        c.getMcuMuteState { muted -> applyTunerState(muted) }
+    }
+
+    private fun applyTunerState(muted: Boolean?) {
+        RadioLog.d(
+            "m6 radio tuner muted=" + muted + " desired=" + desired +
+                " audible=" + audible + " external=" + externalPlaying
+        )
+        if (muted == null) return
+        if (!desired && !transient) {
+            val external = !muted
+            if (externalPlaying != external) {
+                externalPlaying = external
+                notifyChanged()
+            }
+            return
+        }
+        if (desired && !transient && muted) requestTuner()
     }
 
     private fun handleFocusChange(change: Int) {
@@ -295,7 +333,7 @@ object M6Radio {
             AudioManager.AUDIOFOCUS_GAIN -> {
                 audioFocus = true
                 transient = false
-                if (desired) requestTuner()
+                if (desired) requestTuner() else refreshTunerState()
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 audioFocus = false
@@ -337,12 +375,14 @@ object M6Radio {
             RadioLog.d("m6 tuner granted=" + granted + " desired=" + desired + " transient=" + transient)
             if (granted && desired && !transient) {
                 oemFocus = true
+                externalPlaying = false
                 client?.setMute(false)
                 audible = true
             } else {
                 if (granted) tuner.abandonRadioFocus()
                 oemFocus = false
                 audible = false
+                externalPlaying = false
                 client?.setMute(true)
             }
             notifyChanged()
@@ -354,5 +394,6 @@ object M6Radio {
         if (oemFocus) source?.abandonRadioFocus()
         oemFocus = false
         audible = false
+        externalPlaying = false
     }
 }

@@ -84,6 +84,7 @@ class M6Activity : Activity() {
     override fun onResume() {
         super.onResume()
         RadioLog.d("m6 act resume id=" + System.identityHashCode(this) + " stations=" + M6Radio.stations.size)
+        M6Radio.refreshTunerState()
         UiMode.apply(this)
         CarStateHub.addListener(carListener)
         CarStateHub.values?.let { carPresenter?.show(it) }
@@ -780,7 +781,7 @@ class M6Activity : Activity() {
     }
 
     private fun updatePlayIcon() {
-        val active = if (tab == 1) M6Radio.audible else other?.selectedItem()?.playing == true
+        val active = if (tab == 1) M6Radio.isPlayingNow() else other?.selectedItem()?.playing == true
         playView?.setImageResource(if (active) R.drawable.ic_pause else R.drawable.ic_play)
         playView?.setColorFilter(p.onAccent)
     }
@@ -889,8 +890,8 @@ class M6Activity : Activity() {
     }
 
     private fun toggleRadio() {
-        RadioLog.d("m6 click play desired=" + M6Radio.desired + " audible=" + M6Radio.audible)
-        if (!M6Radio.desired) {
+        RadioLog.d("m6 click play desired=" + M6Radio.desired + " audible=" + M6Radio.audible + " external=" + M6Radio.externalPlaying)
+        if (!M6Radio.isPlayingNow()) {
             other?.pauseIfPlaying()
             PlayerHub.controller?.pauseForExternal()
         }
@@ -921,7 +922,7 @@ class M6Activity : Activity() {
     }
 
     private fun tune(info: M6StationInfo, origin: String = M6StationStore.LIST_ALL) {
-        RadioLog.d("m6 tune request band=" + info.band + " freq=" + info.freqKhz + " desired=" + M6Radio.desired + " audible=" + M6Radio.audible + " stations=" + M6Radio.stations.size)
+        RadioLog.d("m6 tune request band=" + info.band + " freq=" + info.freqKhz + " desired=" + M6Radio.desired + " audible=" + M6Radio.audible + " external=" + M6Radio.externalPlaying + " stations=" + M6Radio.stations.size)
         if (!M6Radio.desired) {
             other?.pauseIfPlaying()
             PlayerHub.controller?.pauseForExternal()
