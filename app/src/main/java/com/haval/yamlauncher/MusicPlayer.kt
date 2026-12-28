@@ -3,6 +3,10 @@ package com.haval.yamlauncher
 import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -53,10 +57,12 @@ class MusicPlayer(context: Context) {
     private var current: YmTrack? = null
     private var startedAt = 0L
     private var startSent = false
-    private var retriedTrackId: String? = null
     private var retriedOnPlayError: String? = null
     private var failedInARow = 0
     private var pendingPlay = true
+    private var pendingPosition = 0L
+    private var awaitingNetwork = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var effectSession = 0
     private var effectSessionOpen = false
     private var announceOnStart = false
@@ -65,7 +71,6 @@ class MusicPlayer(context: Context) {
 
     companion object {
         private const val MAX_FAILED_IN_A_ROW = 3
-        private const val RETRY_DELAY_MS = 2500L
     }
 
     private val bufferLogger = object : Runnable {
@@ -152,6 +157,7 @@ class MusicPlayer(context: Context) {
                 loadCurrent()
             }
         })
+        watchNetwork()
     }
 
     private fun openEffectSession() {
@@ -253,7 +259,6 @@ class MusicPlayer(context: Context) {
         awaitingAppend = false
         index = start.coerceIn(0, queue.lastIndex)
         failedInARow = 0
-        retriedTrackId = null
         generation++
         loadCurrent()
     }
@@ -282,7 +287,6 @@ class MusicPlayer(context: Context) {
         awaitingAppend = false
         this.index = index.coerceIn(0, tracks.lastIndex)
         failedInARow = 0
-        retriedTrackId = null
         generation++
         loadCurrent(play = autoplay, position = positionMs)
     }
@@ -401,13 +405,14 @@ class MusicPlayer(context: Context) {
         }
         index = next
         failedInARow = 0
-        retriedTrackId = null
         generation++
         loadCurrent()
     }
 
     private fun loadCurrent(play: Boolean = true, position: Long = 0L, notify: Boolean = true) {
         pendingPlay = play
+        pendingPosition = position
+        awaitingNetwork = false
         val track = queue.getOrNull(index) ?: return
         current = track
         startSent = false
@@ -421,15 +426,29 @@ class MusicPlayer(context: Context) {
             return
         }
 
+        val local = localUrl(track)
+        if (local != null) {
+            urlCache[track.id] = local
+            playUrl(local, play, position)
+            return
+        }
+
+        if (!networkReady()) {
+            awaitingNetwork = true
+            RadioLog.d("YM wait net: " + track.id)
+            return
+        }
+
         val gen = generation
         val currentToken = token
         worker.execute {
-            val url = sourceUrl(currentToken, track)
+            val lookup = sourceUrl(currentToken, track)
+            val url = lookup.url
             if (url != null) urlCache[track.id] = url
             main.post {
                 if (gen != generation) return@post
                 if (url == null) {
-                    resolveFailed(track, position)
+                    resolveFailed(track, lookup.networkError)
                 } else {
                     playUrl(url, play, position)
                 }
@@ -437,26 +456,16 @@ class MusicPlayer(context: Context) {
         }
     }
 
-    private fun resolveFailed(track: YmTrack, position: Long) {
+    private fun resolveFailed(track: YmTrack, network: Boolean) {
         urlCache.remove(track.id)
-        if (retriedTrackId != track.id) {
-            retriedTrackId = track.id
-            RadioLog.d("YM retry: " + track.id)
-            val gen = generation
-            main.postDelayed({
-                if (gen != generation) return@postDelayed
-                if (current?.id == track.id) loadCurrent(play = pendingPlay, position = position)
-            }, RETRY_DELAY_MS)
+        if (network) {
+            awaitingNetwork = true
+            RadioLog.d("YM wait net: " + track.id)
             return
         }
         failedInARow++
-        retriedTrackId = null
         if (failedInARow < MAX_FAILED_IN_A_ROW) {
-            val gen = generation
-            main.postDelayed({
-                if (gen != generation) return@postDelayed
-                attemptNext()
-            }, RETRY_DELAY_MS)
+            attemptNext()
         } else {
             failedInARow = 0
             RadioLog.d("YM stop: several tracks failed")
@@ -480,13 +489,61 @@ class MusicPlayer(context: Context) {
         loadCurrent(play = pendingPlay)
     }
 
-    private fun sourceUrl(token: String?, track: YmTrack): String? {
-        if (track.id !in localFailed) {
-            Downloads.localFile(app, track.id)?.let { file ->
-                return Uri.fromFile(file).toString()
+    private fun localUrl(track: YmTrack): String? {
+        if (track.id in localFailed) return null
+        return Downloads.localFile(app, track.id)?.let { file ->
+            Uri.fromFile(file).toString()
+        }
+    }
+
+    private fun sourceUrl(token: String?, track: YmTrack): YandexMusic.StreamLookup =
+        YandexMusic.streamUrlResult(token, track, SettingsStore.audioQuality(app))
+
+    private fun watchNetwork() {
+        if (networkCallback != null) return
+        val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val watcher = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                main.post { onNetworkEvent() }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
+                main.post { onNetworkEvent() }
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                main.post { onNetworkEvent() }
             }
         }
-        return YandexMusic.streamUrl(token, track, SettingsStore.audioQuality(app))
+        networkCallback = watcher
+        try {
+            manager.registerDefaultNetworkCallback(watcher)
+        } catch (t: Throwable) {
+            networkCallback = null
+        }
+    }
+
+    private fun networkReady(): Boolean {
+        if (networkCallback == null) return true
+        val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        return try {
+            val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (t: Throwable) {
+            true
+        }
+    }
+
+    private fun onNetworkEvent() {
+        if (networkCallback == null) return
+        if (!awaitingNetwork) return
+        if (!networkReady()) return
+        awaitingNetwork = false
+        RadioLog.d("YM net ready")
+        val track = queue.getOrNull(index) ?: return
+        if (current?.id != track.id) return
+        loadCurrent(play = pendingPlay, position = pendingPosition, notify = false)
     }
 
     private fun playUrl(url: String, play: Boolean = true, position: Long = 0L) {
@@ -509,6 +566,13 @@ class MusicPlayer(context: Context) {
     fun release() {
         closeEffectSession()
         main.removeCallbacks(bufferLogger)
+        networkCallback?.let { watcher ->
+            try {
+                (app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.unregisterNetworkCallback(watcher)
+            } catch (t: Throwable) {
+            }
+        }
+        networkCallback = null
         try {
             player.release()
         } catch (t: Throwable) {

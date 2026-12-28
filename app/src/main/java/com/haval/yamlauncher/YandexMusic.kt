@@ -3,6 +3,7 @@ package com.haval.yamlauncher
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -75,13 +76,23 @@ object YandexMusic {
     private const val UA = "YandexMusic/2024.01.0 (Android)"
     private const val CLIENT = "YandexMusicAndroid/2024.01.0"
 
+    private class OpenResult(val text: String?, val networkError: Boolean)
+
     private fun open(
         url: String,
         token: String?,
         method: String = "GET",
         body: String? = null,
         contentType: String? = null
-    ): String? {
+    ): String? = openResult(url, token, method, body, contentType).text
+
+    private fun openResult(
+        url: String,
+        token: String?,
+        method: String = "GET",
+        body: String? = null,
+        contentType: String? = null
+    ): OpenResult {
         return try {
             val connection = URL(url).openConnection() as HttpURLConnection
             connection.requestMethod = method
@@ -103,13 +114,13 @@ object YandexMusic {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code in 200..299) text else {
+            if (code in 200..299) OpenResult(text, false) else {
                 RadioLog.d("YM http $code $url: " + text.take(300))
-                null
+                OpenResult(null, false)
             }
         } catch (t: Throwable) {
             RadioLog.d("YM error $url: " + t.message)
-            null
+            OpenResult(null, t is IOException)
         }
     }
 
@@ -347,10 +358,14 @@ object YandexMusic {
         return ok
     }
 
-    fun streamUrl(token: String?, track: YmTrack, quality: AudioQuality = AudioQuality.AUTO): String? {
-        val body = open("$API/tracks/${track.id}/download-info", token) ?: return null
+    class StreamLookup(val url: String?, val networkError: Boolean)
+
+    fun streamUrlResult(token: String?, track: YmTrack, quality: AudioQuality = AudioQuality.AUTO): StreamLookup {
+        val head = openResult("$API/tracks/${track.id}/download-info", token)
+        if (head.networkError) return StreamLookup(null, true)
+        val body = head.text ?: return StreamLookup(null, false)
         return try {
-            val array = JSONObject(body).optJSONArray("result") ?: return null
+            val array = JSONObject(body).optJSONArray("result") ?: return StreamLookup(null, false)
             data class Variant(val codec: String, val bitrate: Int, val preview: Boolean, val url: String)
 
             val variants = (0 until array.length()).mapNotNull { index ->
@@ -365,7 +380,7 @@ object YandexMusic {
                 .thenBy { if (it.codec == "aac") 0 else 1 }
             val playable = variants.filter { !it.preview && it.codec in listOf("aac", "mp3") }
             val pool = playable.ifEmpty { variants.filter { !it.preview }.ifEmpty { variants } }
-            if (pool.isEmpty()) return null
+            if (pool.isEmpty()) return StreamLookup(null, false)
             val ceiling = when (quality) {
                 AudioQuality.HIGH -> 320
                 AudioQuality.STANDARD -> 192
@@ -378,21 +393,26 @@ object YandexMusic {
             else pool.sortedWith(preferLow).first()
             RadioLog.d("YM stream q=" + quality.wire + " codec=" + best.codec + " bitrate=" + best.bitrate)
 
-            val xml = open(best.url, token) ?: return null
-            val host = tag(xml, "host") ?: return null
-            val path = tag(xml, "path") ?: return null
-            val ts = tag(xml, "ts") ?: return null
-            val s = tag(xml, "s") ?: return null
+            val xmlResult = openResult(best.url, token)
+            if (xmlResult.networkError) return StreamLookup(null, true)
+            val xml = xmlResult.text ?: return StreamLookup(null, false)
+            val host = tag(xml, "host") ?: return StreamLookup(null, false)
+            val path = tag(xml, "path") ?: return StreamLookup(null, false)
+            val ts = tag(xml, "ts") ?: return StreamLookup(null, false)
+            val s = tag(xml, "s") ?: return StreamLookup(null, false)
 
             val cleanPath = path.removePrefix("/")
             val hash = md5(SALT + cleanPath + s)
             val prefix = if (host.startsWith("http")) host else "https://$host"
-            "$prefix/get-${best.codec}/$hash/$ts$path"
+            StreamLookup("$prefix/get-${best.codec}/$hash/$ts$path", false)
         } catch (t: Throwable) {
             RadioLog.d("YM stream: " + t.message)
-            null
+            StreamLookup(null, false)
         }
     }
+
+    fun streamUrl(token: String?, track: YmTrack, quality: AudioQuality = AudioQuality.AUTO): String? =
+        streamUrlResult(token, track, quality).url
 
     private fun tag(xml: String, name: String): String? =
         Regex("<$name>([^<]*)</$name>").find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
