@@ -347,7 +347,7 @@ object YandexMusic {
         return ok
     }
 
-    fun streamUrl(token: String?, track: YmTrack): String? {
+    fun streamUrl(token: String?, track: YmTrack, quality: AudioQuality = AudioQuality.AUTO): String? {
         val body = open("$API/tracks/${track.id}/download-info", token) ?: return null
         return try {
             val array = JSONObject(body).optJSONArray("result") ?: return null
@@ -359,10 +359,24 @@ object YandexMusic {
                 val url = item.optString("downloadInfoUrl")
                 if (url.isBlank()) null else Variant(codec, item.optInt("bitrateInKbps"), item.optBoolean("preview"), url)
             }
-            val supported = variants.filter { !it.preview && it.codec in listOf("aac", "mp3") }
-            val best = supported.maxWithOrNull(
-                compareBy<Variant> { it.bitrate }.thenBy { if (it.codec == "aac") 1 else 0 }
-            ) ?: variants.firstOrNull { !it.preview } ?: variants.firstOrNull() ?: return null
+            val preferHigh = compareByDescending<Variant> { it.bitrate }
+                .thenBy { if (it.codec == "aac") 0 else 1 }
+            val preferLow = compareBy<Variant> { if (it.bitrate > 0) it.bitrate else Int.MAX_VALUE }
+                .thenBy { if (it.codec == "aac") 0 else 1 }
+            val playable = variants.filter { !it.preview && it.codec in listOf("aac", "mp3") }
+            val pool = playable.ifEmpty { variants.filter { !it.preview }.ifEmpty { variants } }
+            if (pool.isEmpty()) return null
+            val ceiling = when (quality) {
+                AudioQuality.HIGH -> 320
+                AudioQuality.STANDARD -> 192
+                AudioQuality.ECONOMY -> 96
+                AudioQuality.AUTO -> Int.MAX_VALUE
+            }
+            val within = pool.filter { it.bitrate in 1..ceiling }
+            val best = if (within.isNotEmpty()) within.sortedWith(preferHigh).first()
+            else if (quality == AudioQuality.AUTO) pool.sortedWith(preferHigh).first()
+            else pool.sortedWith(preferLow).first()
+            RadioLog.d("YM stream q=" + quality.wire + " codec=" + best.codec + " bitrate=" + best.bitrate)
 
             val xml = open(best.url, token) ?: return null
             val host = tag(xml, "host") ?: return null

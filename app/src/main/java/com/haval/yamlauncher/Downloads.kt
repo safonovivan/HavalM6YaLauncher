@@ -115,7 +115,7 @@ object Downloads {
                 if (stopRequested) break
                 if (localFile(context, track.id) != null) continue
 
-                val url = YandexMusic.streamUrl(token, track) ?: continue
+                val url = YandexMusic.streamUrl(token, track, SettingsStore.audioQuality(context)) ?: continue
                 download(context, track.id, url)
             }
         } catch (t: Throwable) {

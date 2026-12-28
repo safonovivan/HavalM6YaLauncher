@@ -232,6 +232,21 @@ class MusicPlayer(context: Context) {
 
     fun currentTrack(): YmTrack? = current
 
+    fun onQualityChanged() {
+        main.post {
+            urlCache.clear()
+            val track = current ?: return@post
+            if (track.id !in localFailed && Downloads.localFile(app, track.id) != null) return@post
+            val state = player.playbackState
+            if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) return@post
+            val position = positionMs()
+            val play = player.playWhenReady
+            RadioLog.d("quality changed: reload " + track.id + " q=" + SettingsStore.audioQuality(app).wire)
+            generation++
+            loadCurrent(play = play, position = position, notify = false)
+        }
+    }
+
     fun play(tracks: List<YmTrack>, start: Int) {
         if (tracks.isEmpty()) return
         queue = if (shuffle) tracks.shuffled() else tracks
@@ -391,14 +406,14 @@ class MusicPlayer(context: Context) {
         loadCurrent()
     }
 
-    private fun loadCurrent(play: Boolean = true, position: Long = 0L) {
+    private fun loadCurrent(play: Boolean = true, position: Long = 0L, notify: Boolean = true) {
         pendingPlay = play
         val track = queue.getOrNull(index) ?: return
         current = track
         startSent = false
         startedAt = 0L
         externalPaused = false
-        onTrack?.invoke(track)
+        if (notify) onTrack?.invoke(track)
 
         val cached = urlCache[track.id]
         if (cached != null) {
@@ -471,7 +486,7 @@ class MusicPlayer(context: Context) {
                 return Uri.fromFile(file).toString()
             }
         }
-        return YandexMusic.streamUrl(token, track)
+        return YandexMusic.streamUrl(token, track, SettingsStore.audioQuality(app))
     }
 
     private fun playUrl(url: String, play: Boolean = true, position: Long = 0L) {

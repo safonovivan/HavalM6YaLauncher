@@ -21,6 +21,7 @@ object SettingsStore {
     private const val KEY_WAVE_MOOD = "wave_mood"
     private const val KEY_WAVE_LANGUAGE = "wave_language"
     private const val KEY_AUTO_RESUME = "auto_resume"
+    private const val KEY_AUDIO_QUALITY = "audio_quality"
     private const val KEY_FULLSCREEN = "fullscreen"
     private const val KEY_HIDE_BARS = "hide_bars"
     private const val KEY_APPS_SHOW_ALL = "apps_show_all"
@@ -120,6 +121,13 @@ object SettingsStore {
 
     fun setAutoResume(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean(KEY_AUTO_RESUME, on).commit()
+    }
+
+    fun audioQuality(c: Context): AudioQuality =
+        AudioQuality.fromWire(prefs(c).getString(KEY_AUDIO_QUALITY, null))
+
+    fun setAudioQuality(c: Context, value: AudioQuality) {
+        prefs(c).edit().putString(KEY_AUDIO_QUALITY, value.wire).commit()
     }
 
     fun waveTuning(c: Context): WaveTuning = WaveTuning.fromWire(

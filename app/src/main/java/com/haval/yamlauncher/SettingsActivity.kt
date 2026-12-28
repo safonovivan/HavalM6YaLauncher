@@ -295,6 +295,14 @@ class SettingsActivity : Activity() {
                         }
                     })
 
+                val quality = SettingsStore.audioQuality(this)
+                addRow(panel, "Качество звучания", quality.hint,
+                    dropdown(AudioQuality.entries.map { it.label }, AudioQuality.entries.indexOf(quality)) { pick ->
+                        SettingsStore.setAudioQuality(this, AudioQuality.entries[pick])
+                        PlayerHub.controller?.music?.onQualityChanged()
+                        render()
+                    })
+
                 addDownloadsRow(panel)
 
                 addRow(panel, "Автозапуск", "Продолжать воспроизведение при старте",
