@@ -75,6 +75,7 @@ class MainActivity : Activity() {
         ImageCache.init(this)
         M6OtherHub.init(this)
         M6Radio.init(this)
+        ClimateHub.init(this)
         SettingsStore.refreshLmodSupport(this)
         SettingsStore.applyLmod(this)
         statusIcons = StatusIcons(this, { p }, ::toggleWifi, ::toggleBt, ::handleVoiceAssistant)
@@ -263,7 +264,7 @@ class MainActivity : Activity() {
             climateLp.marginStart = dp(14)
             climateLp.topMargin = dp(7)
             climateLp.bottomMargin = dp(7)
-            body.addView(ClimateCard.build(this, p), climateLp)
+            body.addView(ClimateCard.create(this, p), climateLp)
         }
 
         val rightLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -693,6 +694,7 @@ class MainActivity : Activity() {
         super.onResume()
         launcherVisible = true
         M6Radio.refreshTunerState()
+        ClimateHub.init(this)
         if (!pc.restoringPlayback) {
             PendingPlayback.take()?.let { (tracks, trackId) ->
                 musicUi.startSearchQueue(tracks, trackId)

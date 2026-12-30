@@ -71,6 +71,7 @@ class M6Activity : Activity() {
         tab = SettingsStore.m6Tab(this)
         RadioLog.d("m6 act create id=" + System.identityHashCode(this) + " tab=" + tab)
         M6Radio.init(this)
+        ClimateHub.init(this)
         scanning = M6Radio.scanActive()
         M6RadioCatalog.addListener(catalogListener)
         statusIcons = StatusIcons(this, { p }, ::toggleWifi, ::toggleBt, ::handleVoice)
@@ -85,6 +86,7 @@ class M6Activity : Activity() {
         super.onResume()
         RadioLog.d("m6 act resume id=" + System.identityHashCode(this) + " stations=" + M6Radio.stations.size)
         M6Radio.refreshTunerState()
+        ClimateHub.init(this)
         UiMode.apply(this)
         CarStateHub.addListener(carListener)
         CarStateHub.values?.let { carPresenter?.show(it) }
@@ -192,7 +194,7 @@ class M6Activity : Activity() {
             climateLp.marginStart = dp(14)
             climateLp.topMargin = dp(7)
             climateLp.bottomMargin = dp(7)
-            body.addView(ClimateCard.build(this, p), climateLp)
+            body.addView(ClimateCard.create(this, p), climateLp)
         }
 
         val m = dp(7)
