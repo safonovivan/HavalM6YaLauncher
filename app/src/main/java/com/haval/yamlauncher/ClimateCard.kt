@@ -21,7 +21,7 @@ object ClimateCard {
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
+            setPadding(dp(activity, 10), dp(activity, 20), dp(activity, 10), dp(activity, 6))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(p.card, p.cardHi)
@@ -77,13 +77,13 @@ object ClimateCard {
         }
         column.addView(
             blowBox,
-            LinearLayout.LayoutParams(dp(activity, 100), dp(activity, 84)).apply { topMargin = dp(activity, 12) }
+            LinearLayout.LayoutParams(dp(activity, 100), dp(activity, 72)).apply { topMargin = dp(activity, 12) }
         )
 
         val recircIcon = icon(activity, R.drawable.ic_climate_recirc_outside, 56, normal)
         column.addView(
             box(activity, recircIcon, 56, p) { ClimateHub.toggleLoop() },
-            LinearLayout.LayoutParams(dp(activity, 100), dp(activity, 84)).apply { topMargin = dp(activity, 12) }
+            LinearLayout.LayoutParams(dp(activity, 100), dp(activity, 72)).apply { topMargin = dp(activity, 12) }
         )
 
         val dotDrawable = GradientDrawable().apply {
