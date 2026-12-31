@@ -1,6 +1,7 @@
 package com.haval.yamlauncher
 
 import android.content.Context
+import java.io.File
 
 object ClimateHub {
     data class Snapshot(
@@ -24,10 +25,12 @@ object ClimateHub {
         private set
 
     private var callbackRegistered = false
+    private var appContext: Context? = null
 
     private val stateListener: () -> Unit = { refresh() }
 
     fun init(context: Context) {
+        appContext = context.applicationContext
         HvacClient.setStateListener(stateListener)
         val ok = HvacClient.registerCallback(context.applicationContext.packageName)
         if (ok != callbackRegistered) {
@@ -86,6 +89,7 @@ object ClimateHub {
     }
 
     private fun command(name: String, block: () -> Boolean): Boolean {
+        touchMarker()
         val ok = try {
             block()
         } catch (t: Throwable) {
@@ -95,5 +99,14 @@ object ClimateHub {
         RadioLog.d("climate cmd " + name + " -> " + ok)
         refresh()
         return ok
+    }
+
+    private fun touchMarker() {
+        try {
+            val dir = appContext?.getExternalFilesDir(null) ?: return
+            File(dir, "ac_quiet_ts").writeText(System.currentTimeMillis().toString())
+        } catch (t: Throwable) {
+            RadioLog.d("climate marker error: " + t.javaClass.simpleName)
+        }
     }
 }
