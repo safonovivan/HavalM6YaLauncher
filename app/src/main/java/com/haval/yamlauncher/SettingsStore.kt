@@ -8,7 +8,7 @@ import java.security.MessageDigest
 object SettingsStore {
     private const val FILE = "launcher_ui"
     private const val LADAPTER_PKG = "com.adayo.localadapter.service"
-    private const val LMOD_SHA256 = "2C2D97DDC24E5B76355781B04142C2B6E98A10E25BBB4647C6689D1426D70438"
+    private const val LMOD_SHA256 = "D4C033F22E96FA10AB0CC970077649F5E547166A70456B2514A96C7DC9BC15D2"
     private val TILE_DEFAULTS = arrayOf(
         "ru.yandex.yandexnavi",
         "com.yandex.browser",
