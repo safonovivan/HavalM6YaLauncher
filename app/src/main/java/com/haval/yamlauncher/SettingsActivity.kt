@@ -66,7 +66,6 @@ class SettingsActivity : Activity() {
         Section("Автомобиль", "Данные автомобиля", R.drawable.ic_car),
         Section("Музыка", "Аккаунт и воспроизведение", R.drawable.ic_headphones),
         Section("Система", "Интерфейс и программа", R.drawable.ic_sun),
-        Section("Эксперименты", "Проверка возможностей", R.drawable.ic_speed),
         Section("Обновления", "Обновление лаунчера", R.drawable.ic_tile_store)
     )
 
@@ -313,37 +312,6 @@ class SettingsActivity : Activity() {
             }
 
             5 -> {
-                val mode = HvacClient.loopMode()
-                val state = when (mode) {
-                    HvacClient.LOOP_INTER -> "Салон"
-                    HvacClient.LOOP_OUTER -> "Улица"
-                    else -> "Недоступно"
-                }
-                addRow(panel, "Рециркуляция", state,
-                    chip("Переключить", mode != null) {
-                        val next = if (mode == HvacClient.LOOP_INTER) HvacClient.LOOP_OUTER else HvacClient.LOOP_INTER
-                        if (!HvacClient.setLoopMode(next)) {
-                            Toast.makeText(this, "HVAC не ответил", Toast.LENGTH_SHORT).show()
-                        }
-                        render()
-                    }, last = false)
-                addRow(panel, "Вентилятор +", "Увеличить скорость",
-                    chip("+", true) {
-                        if (!HvacClient.fanUp()) {
-                            Toast.makeText(this, "HVAC не ответил", Toast.LENGTH_SHORT).show()
-                        }
-                        render()
-                    }, last = false)
-                addRow(panel, "Вентилятор −", "Уменьшить скорость",
-                    chip("−", true) {
-                        if (!HvacClient.fanDown()) {
-                            Toast.makeText(this, "HVAC не ответил", Toast.LENGTH_SHORT).show()
-                        }
-                        render()
-                    }, last = true)
-            }
-
-            6 -> {
                 addUpdatesRow(panel)
             }
 
